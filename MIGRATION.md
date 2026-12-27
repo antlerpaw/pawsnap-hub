@@ -6,7 +6,7 @@ live hub server exists. Until then this repo on GitHub Pages is the
 read-only static mirror and the transport, not the version control.
 
 Live: https://antlerpaw.github.io/pawsnap-hub/
-Cipher: cipher.html + cipher.md + cipher-corpus.md (SZv3, 48 examples)
+Cipher: cipher.html + cipher.md + cipher-corpus.md (SZv3, 52 examples)
 
 ## Status board, 2026-12-27
 

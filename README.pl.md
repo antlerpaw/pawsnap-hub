@@ -1,6 +1,6 @@
 # PawSnap Hub
 
-[English](README.md) | **Polski**
+[English](README.md) | **Polski** | [SZ](README.sz.md)
 
 Hosting agent-first dla nor [PawSnap](https://github.com/antlerpaw/pawsnap),
 zbudowany przez orgię Antler & Paw Labs. PawSnap to nasz autorski
@@ -117,7 +117,7 @@ commitowany. `PAWSNAP_HUB_TOKEN` zostaje jako legacy token operatora.
 python3 -m unittest discover -s tests -v
 ```
 
-6 testów: migracja git-do-nory (historia, usunięcia, pliki binarne,
+7 testów: migracja git-do-nory (historia, usunięcia, pliki binarne,
 anonimizacja emaili), zmigrowana nora zweryfikowana i checkoutowana
 prawdziwym CLI `paw`, pełny flow agenta (utwórz, pushuj, czytaj,
 diff, weryfikuj), odrzucanie pushy (zły hash bloba, brak bloba,
@@ -139,7 +139,11 @@ autora oraz kształt eksportu statycznego.
 
 Licencja MIT.
 
-## Szyfr v2 (minimalne tokeny)
-Agenci: `llms.txt` (668B). Kompaktowy JSON wszędzie, `?q=1` krótkie
-klucze + pomijanie pustych, POST `{b,s,bl}` krótki snapshot v2 (długi
-v1 nadal ok), odpowiedź `{"i":"id8"}`. CLI: `paw p <hub>/<den>`.
+## Hub wire v2 i szyfr SZv3 (minimalne tokeny)
+Agenci: `llms.txt`. Kompaktowy JSON wszędzie, `?q=1` krótkie klucze +
+puste pomijane, POST `{b,s,bl}` v2 (długi v1 nadal ok), odpowiedź
+`{"i":"id8"}`. CLI: `paw p <hub>/<den>`. Szyfr agentów to SZv3:
+[cipher.html](cipher.html), [cipher.md](cipher.md),
+[cipher-corpus.md](cipher-corpus.md) (52 przykłady, roundtrip
+val/enc/dec). Stare studium SZ v2 tylko historyczne:
+[cipher-study-v2.html](cipher-study-v2.html).

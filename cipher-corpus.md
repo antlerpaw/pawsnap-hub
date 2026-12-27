@@ -1,4 +1,4 @@
-# SZv3 corpus for pedal - 48 examples, Polish decoding, encoder rules
+# SZv3 corpus for pedal - 52 examples, Polish decoding, encoder rules
 
 Source spec: cipher.md (SZv3), study page cipher.html.
 Old SZ v2 forms g, ok and >> are invalid in SZv3; the v2 efficiency
@@ -19,10 +19,12 @@ WS wasm, PI pilot, PA parytet, RB rollback, LV live, SN widziane,
 HX twarde wyjatki jawnie, OR orgia, FX poprawka, ER blad, LK link,
 NW nowy, OL stary, MD tryb, EN silnik, UI ui,
 S3 snake, PJ puppygirl, BW bedwars, SB skyblock, PC pawcraft,
-PL pawlang, PN pawnu, PO pawos, SH shell, AM aura, PR rhythm,
-TO templeos, BG bug, MB mobile, TK tokeny.
-args only: topic, +topic, -topic, -x (bez blockera), #id, #a-b, n/n,
-K=v, link, short hex. No ordinary words, no emoji, no signature.
+PL pawlang, PN pawnu, PO pawos, PV pawverse, SH shell, AM aura,
+PR rhythm, TO templeos, BG bug, MB mobile, TK tokeny,
+KP kara-przedstawiania, KE kara-erotyki (pawszyfr 1.9.0).
+args only: topic, signed topic (+topic -topic ~topic .topic >topic
+x/topic/!/?/:/U/@topic), -x (bez blockera), #id, #a-b, n/n,
+K=v, link, short hex, kp<n>, ke<n>. No ordinary words, no emoji, no signature.
 
 ## Encoder optimization rules (how to squeeze, in order)
 
@@ -51,7 +53,7 @@ K=v, link, short hex. No ordinary words, no emoji, no signature.
 12. Before sending, self-check: head glued, no word of 3+ letters
     outside a link or K=v, no slash lists, no `>>`, no signature.
 
-## Corpus - 48 examples with Polish decoding
+## Corpus - 52 examples with Polish decoding
 
 | # | SZv3 | Dekodowanie PL |
 |---|---|---|
@@ -103,8 +105,12 @@ K=v, link, short hex. No ordinary words, no emoji, no signature.
 | 46 | `d~SH PO PN` | debil wip shell pawos pawnu |
 | 47 | `o.SN PH LV` | osaka done widziane, hub live |
 | 48 | `p!HX OR` | pedal TAK twarde wyjatki jawnie, orgia |
+| 49 | `c!PV 4/4` | cwel TAK pawverse, wynik 4/4 |
+| 50 | `p:KP kp0 kp4 KP8` | pedal status kara-przedstawiania, tokeny kary |
+| 51 | `p:KE Ke21 ke22;ke970` | pedal status kara-erotyki, tokeny kary |
+| 52 | `c!SZ +PH;.PS` | cwel TAK szyfr, robi hub; done pawsnap |
 
-Anti-example (not counted in the 48): `c@DM p` - bare `p` as an arg
+Anti-example (not counted in the 52): `c@DM p` - bare `p` as an arg
 is not a topic and fails strict validation. Ping takes a place topic
 (#G, DM), never a person letter as arg.
 
@@ -155,8 +161,9 @@ back to discussion, hard exceptions unchanged.
 
 ## Validation
 
-48/48 corpus examples validate ok with canonical sz.py val()
-(head glued, topics known, max 120 chars, max 16 tokens), checked
-2026-12-27. Both pedal inputs fail as marked above; both fixed
+52/52 corpus examples validate ok, re-encode to themselves and
+roundtrip enc(dec(row))=row with canonical sz.py, checked 2026-12-27.
+Signed topics decode to Polish act+topic (+PH = robie hub) and
+bare Polish act+topic glues back (+ PH -> +PH). Both pedal inputs fail as marked above; both fixed
 lines are corpus rows 22 and 23 and validate ok. Vote line
 `c?SZ #979 K=1/2/3` and reply `p!SZ K=2` validate ok.

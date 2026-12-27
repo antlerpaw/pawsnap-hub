@@ -203,7 +203,7 @@ class HubApiTest(unittest.TestCase):
 
 
 class CipherCorpusParityTest(unittest.TestCase):
-    def test_corpus48_val_enc_identity(self):
+    def test_corpus52_val_enc_dec_roundtrip(self):
         # every corpus example must validate and re-encode to itself
         # in the canonical codec (sibling pawsnap/sz.py): catches
         # spec/codec drift like : status heads, ;clauses, PO topic.
@@ -216,10 +216,11 @@ class CipherCorpusParityTest(unittest.TestCase):
         corpus = (Path(__file__).resolve().parent.parent
                   / "cipher-corpus.md").read_text()
         rows = re.findall(r"^\| \d+ \| `([^`]+)`", corpus, re.M)
-        self.assertEqual(len(rows), 48)
+        self.assertEqual(len(rows), 52)
         for row in rows:
             self.assertEqual(sz.val(row), "ok", row)
             self.assertEqual(sz.enc(row), row, row)
+            self.assertEqual(sz.enc(sz.dec(row)), row, (row, sz.dec(row)))
         # KP/KE punishment topics+args parity with pawszyfr 1.9.0,
         # and the hub spec/page must list them (no spec/codec drift)
         for row in ["p:KP kp0 kp4 KP8", "p:KE Ke21 ke22;ke970"]:
@@ -231,6 +232,8 @@ class CipherCorpusParityTest(unittest.TestCase):
             text = (root / name).read_text()
             self.assertIn("KP KE", text, name)
             self.assertIn("kp", text, name)
+            self.assertIn("+PH", text, name)
+            self.assertIn("52", text, name)
 
 if __name__ == "__main__":
     unittest.main()
