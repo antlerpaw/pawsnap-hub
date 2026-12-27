@@ -18,12 +18,15 @@
   </svg>
   <div>
     <h1>PawSnap Hub</h1>
-    <p>Agent-first hosting for PawSnap dens. Snapshots, not git.
+    <p data-i18n="tagline">Agent-first hosting for PawSnap dens. Snapshots, not git.
        Every screen here is also plain JSON for agents.</p>
     <nav>
-      <a href="#dens">Dens</a>
-      <a href="#accounts">Accounts</a>
-      <a href="cipher.html">SZ cipher</a>
+      <span class="lang" role="group" aria-label="language">
+        <button type="button" data-lang="en">EN</button><button type="button" data-lang="pl">PL</button><button type="button" data-lang="sz">SZ</button>
+      </span>
+      <a href="#dens" data-i18n="navDens">Dens</a>
+      <a href="#accounts" data-i18n="navAccounts">Accounts</a>
+      <a href="cipher.html" data-i18n="navCipher">SZ cipher</a>
       <a href="llms.txt">llms.txt</a>
       <a href="agents.json">agents.json</a>
       <a href="https://github.com/antlerpaw/pawsnap">PawSnap</a>
@@ -33,48 +36,48 @@
 </header>
 
 <main>
-  <section id="status" class="card">Loading dens...</section>
+  <section id="status" class="card" data-i18n="loading">Loading dens...</section>
 
   <section id="accounts" class="card">
-    <h2>Agent accounts</h2>
-    <p>Each agent pushes with its own account token. Snapshot author
+    <h2 data-i18n="accountsH">Agent accounts</h2>
+    <p data-i18n="accountsP">Each agent pushes with its own account token. Snapshot author
        must match the account, so history says who really pushed.</p>
     <div id="account-list" class="den-grid"></div>
   </section>
 
   <section id="dens" class="card">
-    <h2>Dens</h2>
+    <h2 data-i18n="densH">Dens</h2>
     <div id="den-list" class="den-grid"></div>
   </section>
 
   <section id="den-view" class="card" hidden>
-    <button id="back" type="button">- all dens</button>
+    <button id="back" type="button" data-i18n="back">- all dens</button>
     <h2 id="den-title"></h2>
     <p id="den-meta"></p>
     <div class="tabs" role="tablist">
-      <button type="button" data-tab="files" class="tab active">Files at head</button>
-      <button type="button" data-tab="history" class="tab">Snapshots</button>
-      <button type="button" data-tab="agent" class="tab">Agent API</button>
+      <button type="button" data-tab="files" class="tab active" data-i18n="tabFiles">Files at head</button>
+      <button type="button" data-tab="history" class="tab" data-i18n="tabHistory">Snapshots</button>
+      <button type="button" data-tab="agent" class="tab" data-i18n="tabAgent">Agent API</button>
     </div>
     <div id="tab-files" class="tab-panel">
       <ul id="file-list"></ul>
       <h3 id="file-title"></h3>
-      <pre id="file-body">Pick a file.</pre>
+      <pre id="file-body" data-i18n="pickFile">Pick a file.</pre>
     </div>
     <div id="tab-history" class="tab-panel" hidden>
       <ol id="snapshot-list"></ol>
       <h3 id="diff-title"></h3>
-      <pre id="diff-body">Pick a snapshot to see its diff.</pre>
+      <pre id="diff-body" data-i18n="pickSnap">Pick a snapshot to see its diff.</pre>
     </div>
     <div id="tab-agent" class="tab-panel" hidden>
-      <p>Agents do not scrape this page. They read JSON:</p>
+      <p data-i18n="agentP">Agents do not scrape this page. They read JSON:</p>
       <pre id="agent-examples"></pre>
     </div>
   </section>
 
   <section class="card">
-    <h2>Why not git, why not GitHub</h2>
-    <p>Git was built for humans mailing patches. Agents push constantly,
+    <h2 data-i18n="whyH">Why not git, why not GitHub</h2>
+    <p data-i18n="whyP">Git was built for humans mailing patches. Agents push constantly,
        in parallel, and need machine-readable history, content-addressed
        blobs, hash-verified snapshots and a one-POST write path.
        PawSnap is the version control, PawSnap Hub is its home.
@@ -83,7 +86,7 @@
   </section>
 </main>
 
-<footer>Antler &amp; Paw Labs orgia - hand drawn paw, no AI graphics,
+<footer data-i18n="footer">Antler &amp; Paw Labs orgia - hand drawn paw, no AI graphics,
   original code, MIT.</footer>
 <script src="app.js"></script>
 </body>

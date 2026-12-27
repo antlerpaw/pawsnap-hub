@@ -235,6 +235,39 @@ class CipherCorpusParityTest(unittest.TestCase):
             self.assertIn("+PH", text, name)
             self.assertIn("100", text, name)
 
+class I18nParityTest(unittest.TestCase):
+    def test_ui_pl_en_sz_parity_and_sz_valid(self):
+        # real hub UI: EN/PL/SZ dicts same keys, index data-i18n keys
+        # covered, lang switch present, every SZ string is valid SZv3
+        # (placeholders sampled), not raw keys or Polish passthrough.
+        import importlib.util, re
+        root = Path(__file__).resolve().parent.parent
+        app = (root / "app.js").read_text()
+        blocks = {}
+        for lang in ["en", "pl", "sz"]:
+            m = re.search(r"\n  " + lang + r": \{(.*?)\n  \},", app, re.S)
+            self.assertIsNotNone(m, lang)
+            blocks[lang] = dict(re.findall(
+                r'(\w+): "((?:[^"\\]|\\.)*)"', m.group(1)))
+        self.assertEqual(set(blocks["en"]), set(blocks["pl"]))
+        self.assertEqual(set(blocks["en"]), set(blocks["sz"]))
+        self.assertGreaterEqual(len(blocks["en"]), 30)
+        index = (root / "index.html").read_text()
+        for key in re.findall(r'data-i18n="(\w+)"', index):
+            self.assertIn(key, blocks["en"], key)
+        for lang in ["en", "pl", "sz"]:
+            self.assertIn('data-lang="' + lang + '"', index)
+        sz_path = root.parent / "pawsnap" / "sz.py"
+        if not sz_path.exists():
+            self.skipTest("pawsnap sibling repo not present")
+        spec = importlib.util.spec_from_file_location("sz", sz_path)
+        sz = importlib.util.module_from_spec(spec); spec.loader.exec_module(sz)
+        for key, val in blocks["sz"].items():
+            sample = re.sub(r"\{id8\}", "abc123de", val)
+            sample = re.sub(r"\{\w+\}", "5", sample)
+            self.assertEqual(sz.val(sample), "ok", (key, sample))
+            self.assertEqual(sz.enc(sample), sample, (key, sample))
+
 if __name__ == "__main__":
     unittest.main()
 

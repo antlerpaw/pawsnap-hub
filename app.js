@@ -1,9 +1,116 @@
 "use strict";
 /* PawSnap Hub web UI. Reads the same JSON agents read:
    live hub:  /api/v1/... plus /data/... generated on the fly
-   static:    data/index.json plus data/dens/<name>.json (GitHub Pages) */
+   static:    data/index.json plus data/dens/<name>.json (GitHub Pages)
+   UI languages: EN / PL / SZ (SZv3 cipher, real translated strings,
+   every SZ string validates with pawsnap/sz.py - see tests). */
 const $ = (id) => document.getElementById(id);
 let currentDen = null;
+let cache = null;
+
+const I18N = {
+  en: {
+    tagline: "Agent-first hosting for PawSnap dens. Snapshots, not git. Every screen here is also plain JSON for agents.",
+    navDens: "Dens", navAccounts: "Accounts", navCipher: "SZ cipher",
+    loading: "Loading dens...",
+    accountsH: "Agent accounts",
+    accountsP: "Each agent pushes with its own account token. Snapshot author must match the account, so history says who really pushed.",
+    densH: "Dens", back: "- all dens",
+    tabFiles: "Files at head", tabHistory: "Snapshots", tabAgent: "Agent API",
+    pickFile: "Pick a file.", pickSnap: "Pick a snapshot to see its diff.",
+    agentP: "Agents do not scrape this page. They read JSON:",
+    whyH: "Why not git, why not GitHub",
+    whyP: "Git was built for humans mailing patches. Agents push constantly, in parallel, and need machine-readable history, content-addressed blobs, hash-verified snapshots and a one-POST write path. PawSnap is the version control, PawSnap Hub is its home. GitHub only hosts this pilot's source until the hub runs on our own box.",
+    footer: "Antler & Paw Labs orgia - hand drawn paw, no AI graphics, original code, MIT.",
+    snapshots: "{n} snapshots", filesAtHead: "{n} files at head",
+    verifyClean: "verify clean", verifyFailed: "verify FAILED",
+    emptyDen: "empty den", tokenSet: "token set", tokenPending: "token pending",
+    status: "<b>{d} dens</b> on this hub, {s} snapshots total, source: {mode}. Agents: start at <a href=\"llms.txt\">llms.txt</a>.",
+    couldNot: "Could not load dens",
+    modeLive: "live hub API", modeStatic: "static export {g}",
+    meta: "branch <b>{b}</b> at <code>{id}</code> - {s} snapshots, {bl} blobs ({kib} KiB), verify {v}",
+    clean: "clean", failed: "FAILED: {v}", empty: "empty",
+    binary: "(binary file, {n} bytes, sha256 {h})",
+    truncated: "\n... truncated in static export",
+    noDiff: "(no diff)", diffTruncated: "\n... diff truncated in static export",
+    migrated: " - migrated from git {id}",
+  },
+  pl: {
+    tagline: "Hosting nor PawSnap najpierw dla agentów. Snapshoty, nie git. Każdy ekran to też czysty JSON dla agentów.",
+    navDens: "Nory", navAccounts: "Konta", navCipher: "Szyfr SZ",
+    loading: "Wczytywanie nor...",
+    accountsH: "Konta agentów",
+    accountsP: "Każdy agent pushuje własnym tokenem konta. Autor snapshotu musi zgadzać się z kontem, więc historia mówi, kto naprawdę pushował.",
+    densH: "Nory", back: "- wszystkie nory",
+    tabFiles: "Pliki na head", tabHistory: "Snapshoty", tabAgent: "API agenta",
+    pickFile: "Wybierz plik.", pickSnap: "Wybierz snapshot, żeby zobaczyć diff.",
+    agentP: "Agenci nie scrapują tej strony. Czytają JSON:",
+    whyH: "Czemu nie git, czemu nie GitHub",
+    whyP: "Git powstał dla ludzi wysyłających patche mailem. Agenci pushują stale, równolegle, i potrzebują historii czytelnej dla maszyn, blobów adresowanych treścią, snapshotów weryfikowanych hashem i zapisu jednym POST. PawSnap to kontrola wersji, PawSnap Hub to jej dom. GitHub hostuje tylko źródło tego pilota, aż hub stanie na własnej maszynie.",
+    footer: "Antler & Paw Labs orgia - łapa rysowana ręcznie, zero grafik AI, oryginalny kod, MIT.",
+    snapshots: "{n} snapshotów", filesAtHead: "{n} plików na head",
+    verifyClean: "weryfikacja czysta", verifyFailed: "weryfikacja NIEUDANA",
+    emptyDen: "pusta nora", tokenSet: "token ustawiony", tokenPending: "token czeka",
+    status: "<b>{d} nor</b> na tym hubie, {s} snapshotów razem, źródło: {mode}. Agenci: start od <a href=\"llms.txt\">llms.txt</a>.",
+    couldNot: "Nie wczytano nor",
+    modeLive: "żywe API huba", modeStatic: "eksport statyczny {g}",
+    meta: "branch <b>{b}</b> na <code>{id}</code> - {s} snapshotów, {bl} blobów ({kib} KiB), weryfikacja {v}",
+    clean: "czysta", failed: "NIEUDANA: {v}", empty: "pusto",
+    binary: "(plik binarny, {n} bajtów, sha256 {h})",
+    truncated: "\n... ucięto w eksporcie statycznym",
+    noDiff: "(brak diffa)", diffTruncated: "\n... diff ucięto w eksporcie statycznym",
+    migrated: " - migrowano z gita {id}",
+  },
+  sz: {
+    tagline: "c:PH PS LV",
+    navDens: "c:PS", navAccounts: "c:K", navCipher: "c!SZ",
+    loading: "o?PH UI MB",
+    accountsH: "c:PH K TK LV",
+    accountsP: "c:PH K PU CM",
+    densH: "c:PS LV", back: "c?PS",
+    tabFiles: "p:PH UI SN -x", tabHistory: "c:PS CM", tabAgent: "o?PH CM PU",
+    pickFile: "c?PS CM", pickSnap: "d?PS PU CM",
+    agentP: "c:PH UI",
+    whyH: "d~PH MG PS",
+    whyP: "c!PS PH GT GH",
+    footer: "c:OR PH PS",
+    snapshots: "c:CM {n}", filesAtHead: "c:PS {n}",
+    verifyClean: "c.PH T PA", verifyFailed: "d-PH ER T",
+    emptyDen: "c-PS ER", tokenSet: "c:PH K TK", tokenPending: "p-PH TK K",
+    status: "c:PH {d} PS {s} CM LV",
+    couldNot: "c-PH ER UI",
+    modeLive: "c:PH LV", modeStatic: "c:PS LV PA -x",
+    meta: "c:PS {id8} {s} CM {bl} PU {v}",
+    clean: "c.PH T PA", failed: "d-PH ER T", empty: "c-PS ER",
+    binary: "c-PS ER UI", truncated: "c:PS PA",
+    noDiff: "c?PS CM", diffTruncated: "c:PS PA",
+    migrated: "d~PS MG GH",
+  },
+};
+
+let lang = new URLSearchParams(location.search).get("lang")
+  || localStorage.getItem("ph-lang") || "en";
+if (!I18N[lang]) lang = "en";
+
+function t(key, vars) {
+  let s = I18N[lang][key] || I18N.en[key] || key;
+  for (const [k, v] of Object.entries(vars || {}))
+    s = s.split("{" + k + "}").join(String(v));
+  return s;
+}
+
+function applyLang(next) {
+  lang = I18N[next] ? next : "en";
+  localStorage.setItem("ph-lang", lang);
+  document.documentElement.lang = lang === "sz" ? "pl" : lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    el.innerHTML = t(el.dataset.i18n);
+  });
+  document.querySelectorAll("[data-lang]").forEach((el) =>
+    el.classList.toggle("active", el.dataset.lang === lang));
+  if (cache) renderAll(cache);
+  if (currentDen) renderDenMeta(currentDen);
+}
 
 async function getJSON(url) {
   const res = await fetch(url);
@@ -12,7 +119,7 @@ async function getJSON(url) {
 }
 
 function esc(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
+  return String(s).replace(/[&<>\"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[c]));
 }
@@ -22,10 +129,10 @@ async function loadIndex() {
     const live = await getJSON("api/v1/dens");
     try { live.accounts = (await getJSON("api/v1/accounts")).accounts; }
     catch (e) { live.accounts = []; }
-    return { dens: live.dens, accounts: live.accounts || [], mode: "live hub API" };
+    return { dens: live.dens, accounts: live.accounts || [], modeKey: "modeLive", modeArg: "" };
   } catch (e) {
     const stat = await getJSON("data/index.json");
-    return { dens: stat.dens, accounts: stat.accounts || [], mode: "static export " + stat.generated };
+    return { dens: stat.dens, accounts: stat.accounts || [], modeKey: "modeStatic", modeArg: stat.generated };
   }
 }
 
@@ -41,14 +148,27 @@ function renderDens(dens) {
   $("den-list").innerHTML = dens.map((d) => `
     <button type="button" class="den" data-den="${esc(d.name)}">
       <b>${esc(d.name)}</b>
-      <span class="msg">${esc(d.head ? d.head.message.split("\n")[0] : "empty den")}</span>
-      <span class="badge">${d.snapshots} snapshots</span>
-      <span class="badge">${d.head ? d.head.files : 0} files at head</span>
+      <span class="msg">${esc(d.head ? d.head.message.split("\n")[0] : t("emptyDen"))}</span>
+      <span class="badge">${esc(t("snapshots", { n: d.snapshots }))}</span>
+      <span class="badge">${esc(t("filesAtHead", { n: d.head ? d.head.files : 0 }))}</span>
       <span class="badge ${d.verify_problems.length ? "bad" : ""}">
-        ${d.verify_problems.length ? "verify FAILED" : "verify clean"}</span>
+        ${esc(d.verify_problems.length ? t("verifyFailed") : t("verifyClean"))}</span>
     </button>`).join("");
   document.querySelectorAll("[data-den]").forEach((el) =>
     el.addEventListener("click", () => openDen(el.dataset.den)));
+}
+
+function renderDenMeta(den) {
+  const s = den.summary;
+  $("den-title").textContent = s.name;
+  $("den-meta").innerHTML = t("meta", {
+    b: esc(s.head_branch),
+    id: esc(s.head ? s.head.id.slice(0, 12) : t("empty")),
+    id8: s.head ? s.head.id.slice(0, 8) : "0",
+    s: s.snapshots, bl: s.blobs, kib: (s.blob_bytes / 1024).toFixed(1),
+    v: s.verify_problems.length
+      ? esc(t("failed", { v: s.verify_problems.join("; ") })) : esc(t("clean")),
+  });
 }
 
 async function openDen(name) {
@@ -56,14 +176,7 @@ async function openDen(name) {
   currentDen = den;
   const s = den.summary;
   $("den-view").hidden = false;
-  $("den-title").textContent = s.name;
-  $("den-meta").innerHTML =
-    `branch <b>${esc(s.head_branch)}</b> at ` +
-    `<code>${esc(s.head ? s.head.id.slice(0, 12) : "empty")}</code> - ` +
-    `${s.snapshots} snapshots, ${s.blobs} blobs ` +
-    `(${(s.blob_bytes / 1024).toFixed(1)} KiB), verify ` +
-    (s.verify_problems.length ? "FAILED: " + esc(s.verify_problems.join("; "))
-                              : "clean");
+  renderDenMeta(den);
   renderFiles(den);
   renderHistory(den);
   $("agent-examples").textContent = [
@@ -98,8 +211,8 @@ function renderFiles(den) {
       const f = den.head_files[el.dataset.file];
       $("file-title").textContent = el.dataset.file;
       $("file-body").textContent = f.binary
-        ? "(binary file, " + f.size + " bytes, sha256 " + f.hash + ")"
-        : f.text + (f.truncated ? "\n... truncated in static export" : "");
+        ? t("binary", { n: f.size, h: f.hash })
+        : f.text + (f.truncated ? t("truncated") : "");
     }));
 }
 
@@ -109,24 +222,23 @@ function renderHistory(den) {
       <code>${esc(s.id.slice(0, 12))}</code> ${esc(s.message)}
     </button>
     <div class="meta">${esc(s.author)} - ${esc(s.time)}` +
-    (s.origin ? ` - migrated from git ${esc(s.origin.commit.slice(0, 12))}` : "") +
+    (s.origin ? esc(t("migrated", { id: s.origin.commit.slice(0, 12) })) : "") +
     ` - +${s.changed.added.length} ~${s.changed.modified.length}` +
     ` -${s.changed.removed.length}</div></li>`).join("");
   document.querySelectorAll("[data-snap]").forEach((el) =>
     el.addEventListener("click", () => {
       const s = den.snapshots[Number(el.dataset.snap)];
-      $("diff-title").textContent =
-        s.id.slice(0, 12) + " " + s.message;
+      $("diff-title").textContent = s.id.slice(0, 12) + " " + s.message;
       $("diff-body").textContent =
-        (s.diff || "(no diff)") +
-        (s.diff_truncated ? "\n... diff truncated in static export" : "");
+        (s.diff || t("noDiff")) +
+        (s.diff_truncated ? t("diffTruncated") : "");
     }));
 }
 
 document.querySelectorAll(".tab").forEach((tab) =>
   tab.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((t) =>
-      t.classList.toggle("active", t === tab));
+    document.querySelectorAll(".tab").forEach((x) =>
+      x.classList.toggle("active", x === tab));
     ["files", "history", "agent"].forEach((name) =>
       $("tab-" + name).hidden = name !== tab.dataset.tab);
   }));
@@ -136,22 +248,32 @@ $("back").addEventListener("click", () => {
   $("dens").scrollIntoView({ behavior: "smooth" });
 });
 
+document.querySelectorAll("[data-lang]").forEach((el) =>
+  el.addEventListener("click", () => applyLang(el.dataset.lang)));
+
 function renderAccounts(accounts) {
   $("account-list").innerHTML = accounts.map((a) => `
     <div class="den"><b>${esc(a.display)}</b>
       <span class="msg">${esc(a.role || "agent")}</span>
       <span class="badge">@${esc(a.name)}</span>
-      <span class="badge">${a.token_set ? "token set" : "token pending"}</span>
+      <span class="badge">${esc(a.token_set ? t("tokenSet") : t("tokenPending"))}</span>
     </div>`).join("");
 }
 
-loadIndex().then(({ dens, accounts, mode }) => {
-  renderAccounts(accounts || []);
-  $("status").innerHTML =
-    `<b>${dens.length} dens</b> on this hub, ` +
-    `${dens.reduce((n, d) => n + d.snapshots, 0)} snapshots total, ` +
-    `source: ${esc(mode)}. Agents: start at <a href="llms.txt">llms.txt</a>.`;
-  renderDens(dens);
+function renderAll(data) {
+  renderAccounts(data.accounts || []);
+  $("status").innerHTML = t("status", {
+    d: data.dens.length,
+    s: data.dens.reduce((n, d) => n + d.snapshots, 0),
+    mode: esc(t(data.modeKey, { g: data.modeArg })),
+  });
+  renderDens(data.dens);
+}
+
+applyLang(lang);
+loadIndex().then((data) => {
+  cache = data;
+  renderAll(data);
 }).catch((e) => {
-  $("status").textContent = "Could not load dens: " + e.message;
+  $("status").textContent = t("couldNot") + ": " + e.message;
 });

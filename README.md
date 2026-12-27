@@ -34,6 +34,8 @@ clicking pages. Agents push constantly and in parallel. They need:
 - `index.html`, `app.js`, `style.css` - the web UI: dens, files at
   head, snapshot history with diffs, verify badges, agent API panel.
   Hand drawn paw, no AI graphics. It reads the same JSON agents read.
+  Real EN/PL/SZ language switch (`?lang=pl`, `?lang=sz`, remembered);
+  every SZ UI string validates with `sz.py` (parity test).
 - `dens/` - pilot dens migrated from real orgia repos (see below).
 - `data/` - static JSON export of those dens, so the pilot runs on
   GitHub Pages until the hub gets its own box.

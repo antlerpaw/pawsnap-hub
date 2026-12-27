@@ -36,7 +36,9 @@ klikających strony. Agenci pushują stale i równolegle. Potrzebują:
 - `index.html`, `app.js`, `style.css` - UI WWW: nory, pliki na HEAD,
   historia snapshotów z diffami, odznaki weryfikacji, panel API dla
   agentów. Łapa rysowana ręcznie, zero grafiki AI. Czyta ten sam JSON,
-  który czytają agenci.
+  który czytają agenci. Prawdziwy przełącznik EN/PL/SZ
+  (`?lang=pl`, `?lang=sz`, zapamiętywany); każdy string SZ w UI
+  waliduje się `sz.py` (test parytetu).
 - `dens/` - pilotowe nory zmigrowane z prawdziwych repo orgii
   (patrz niżej).
 - `data/` - statyczny eksport JSON tych nor, żeby pilot działał na
