@@ -1,0 +1,41 @@
+// PawOS DE - PawTerm, the terminal burrow.
+// Original PawOS commands only. This is not a borrowed shell:
+// the command set below is the whole pilot language of PawTerm.
+
+paw module pawos.de.terminal
+
+app PawTerm {
+    title: "PawTerm"
+    mark: paw
+    prompt: "paw@den ~> "
+    history: List<Text>
+    history_at: Int            // arrow up / down walk the history
+
+    fn greet() {
+        print("PawTerm - PawOS pilot terminal")
+        print("Type 'help' to see what a paw can do here.")
+    }
+
+    fn run(line: Text) {
+        parts = line.trim().split(" ")
+        cmd = parts[0]; args = parts[1..]
+        match cmd {
+            ""       => {}
+            "help"   => print("help about paw clock date echo "
+                            + "open <app> clear den")
+            "about"  => print("PawOS: original Antler & Paw desktop. "
+                            + "No Linux, no BSD.")
+            "paw"    => print_paw()          // ASCII paw, hand typed
+            "clock"  => print(now().format("HH:MM:SS"))
+            "date"   => print(now().format("YYYY-MM-DD"))
+            "echo"   => print(args.join(" "))
+            "open"   => den.burrows.open_or_focus(app_named(args[0]))
+            "den"    => print("You are in the Den. Burrows open: "
+                            + den.burrows.stack.count())
+            "clear"  => wipe()
+            _        => print("Unknown paw trick: " + cmd
+                            + " - try 'help'")
+        }
+        history.push(line)
+    }
+}

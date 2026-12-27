@@ -1,0 +1,63 @@
+// PawOS Desktop Environment - pilot spec, worker 2
+// DAO #875 #876 passed 4/4. Original Antler & Paw design.
+// No Linux, no BSD, no borrowed desktop stack. PawOS is its own thing.
+// This file is the PawLang surface spec. de/index.html is the runnable
+// web pilot that mirrors these concepts 1:1 so the design can be tried
+// and tested today. No PawLang compiler is claimed by this pilot.
+
+paw module pawos.de.main
+
+use pawos.de.window { Burrow, BurrowManager }
+use pawos.de.taskbar { Trail, PawMenu }
+use pawos.de.terminal { PawTerm }
+
+// The Den is the whole desktop surface: wallpaper meadow, icons,
+// burrows (windows) floating above it, and the Trail along the bottom.
+den Den {
+    meadow: MeadowCanvas        // hand drawn wallpaper, paw prints, antlers
+    burrows: BurrowManager      // owns focus, stacking, dragging
+    trail: Trail                // taskbar: paw button, burrow buttons, clock
+    menu: PawMenu               // opened by the paw button on the Trail
+    clock: DenClock             // ticks once per second, drawn on the Trail
+
+    fn wake() {
+        meadow.paint()                       // draw hills, sun, paw trail
+        trail.mount(bottom: true)
+        burrows.open(PawTerm.new())          // terminal greets first
+        burrows.open(About.new(), offset: 48)
+        clock.every(1s, trail.redraw_clock)
+    }
+
+    fn on_paw_button() {
+        menu.toggle()                        // launch apps from the paw
+    }
+
+    fn on_desktop_icon(app: App) {
+        burrows.open_or_focus(app)           // double click an icon
+    }
+}
+
+// Built in apps of the pilot. Every app is a Burrow with a title,
+// a paw mark, and a body the app draws itself.
+app About {
+    title: "About PawOS"
+    mark: antler
+    body: text("PawOS - an original Antler & Paw desktop. "
+             + "No Linux. No BSD. Just paws, antlers and dens.")
+}
+
+app Notes {
+    title: "Den Notes"
+    mark: leaf
+    body: scratchpad(placeholder: "Scratch your notes here...")
+}
+
+app PawPaint {
+    title: "Paw Paint"
+    mark: paw
+    body: canvas(brush: paw_stamp, colour: bark_brown)
+}
+
+fn main() {
+    Den.wake()
+}

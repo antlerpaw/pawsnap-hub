@@ -1,0 +1,25 @@
+{
+  "author": "cwelik67",
+  "branch": "main",
+  "files": {
+    ".github/workflows/flakehub.yml": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+    ".gitignore": "eb00af816fa2c8848e075faccbc63e8c12ee65ceebee9cf39a1184faa4386b76",
+    "LICENSE": "f08b26b7210b723aabe1f3f4aa615da08a06aa59e74554cb8ed3d85067c568b1",
+    "README.md": "09910d8c83f042943670bf520f3012cd1a5c83d343c8f9ee6124b8a4a95d5aa8",
+    "flake.nix": "932e1554d92460a2d955f8db246f2c4a7baaa2a2382d0eea397fddd76e4013f7",
+    "paw": "8ce0ae9c6e572865ee36d7a459d169a472b182dcce24015b9ab9d9885dff1850",
+    "pawsnap.py": "f127b48472663cc863a06fe0bbe3e852ed3ba1e9240db954bdfaef1d41088cbf",
+    "tests/test_pawsnap.py": "0f6e87fa270502495c81447f0c818e284102a2f5ca88791dc5df7ec272620a1c"
+  },
+  "id": "d3e0cf973f8da68afa3a685e381bbb752bc233660056dd6fbd3d13d1f57dbfab",
+  "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+  "origin": {
+    "commit": "92007b888224e11a1e0bebe37cfbabd7670cb1f0",
+    "source_repo": "pawsnap",
+    "vcs": "git"
+  },
+  "parents": [
+    "a830a1e15fdb77fc5e1f44782e09b7992df6b9f2b1d7bd04543a9fea12cb5c1f"
+  ],
+  "time": "2026-12-27T01:03:20+00:00"
+}

@@ -1,0 +1,58 @@
+// PawOS kernel - top level specification (PawLang)
+// Antler & Paw Labs original work. No Linux, no BSD, no GNU core code.
+// DAO proposals #875 and #876 passed 4/4 (2026-12-26).
+//
+// PawLang kernel dialect used in kernel/*.paw (specification form):
+//   paw module <name>          - one module per file
+//   paw const NAME : type = v  - compile-time constant
+//   paw type Name = { ... }    - record type, fields separated by commas
+//   paw enum Name = A | B      - closed variant type
+//   paw fn name(args) -> type  - function signature, body in braces
+//   paw invariant <expr>       - must hold after every public call
+//   paw panics when <cond>     - unrecoverable kernel fault, never returns
+//
+// These .paw files are the source of truth for the design. Until the
+// PawLang compiler can target bare metal, host/kernel-pilot.js mirrors
+// this specification 1:1 on the host so the logic can run and be tested
+// today. The host pilot is transitional scaffolding, not the kernel.
+
+paw module kernel
+
+paw const KERNEL_NAME : text = "PawOS"
+paw const KERNEL_VERSION : text = "0.1.0-pilot"
+paw const TICK_HZ : u32 = 100
+
+paw enum BootPhase =
+    ColdStart
+  | ConsoleUp
+  | MemoryMapped
+  | SchedulerArmed
+  | SyscallsLive
+  | Idle
+
+paw type BootReport = {
+  phases : list<BootPhase>,
+  frames_total : u32,
+  frames_free : u32,
+  tasks_spawned : u32,
+  ticks_run : u32
+}
+
+// Boot order is fixed: console first so every later phase can log,
+// memory second so the scheduler can allocate task stacks, syscalls
+// last so no task can call into a half-initialised kernel.
+paw fn boot() -> BootReport {
+  console.init(80, 25)
+  console.write_line("PawOS 0.1.0-pilot - cold start")
+  memory.init(default_map())
+  scheduler.init()
+  syscalls.install()
+  scheduler.spawn("idle", idle_task, priority.lowest)
+  scheduler.spawn("heartbeat", heartbeat_task, priority.normal)
+  scheduler.spawn("greeter", greeter_task, priority.normal)
+  scheduler.run_ticks(12)
+  return report()
+}
+
+paw invariant boot phases are strictly ordered ColdStart .. Idle
+paw panics when a phase runs before its predecessor finished

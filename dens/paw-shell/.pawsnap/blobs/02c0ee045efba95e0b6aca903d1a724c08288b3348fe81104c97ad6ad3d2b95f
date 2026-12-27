@@ -1,0 +1,7 @@
+#!/usr/bin/env paw
+# Paw Shell script - developed by Antler & Paw Labs
+NAME="puppy"
+echo "hello $NAME from paw shell"
+echo one two three | cat
+export GREETING="woof"
+echo $GREETING

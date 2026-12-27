@@ -1,0 +1,31 @@
+// Paw Shell to PawKernel bridge spec - Antler & Paw Labs.
+// `kernel status`, `kernel tasks` and `kernel mem` are read-only
+// service queries. The shell can ask the kernel how it is doing, it
+// cannot poke kernel memory from the prompt. Task ids here match the
+// boot spec: shell is 1, pawlang is 2, desktop is 3.
+
+fn kernel_name() -> string {
+    return "PawKernel";
+}
+
+fn task_name(id: int) -> string {
+    if (id == 1) { return "paw-shell"; }
+    if (id == 2) { return "pawlang"; }
+    if (id == 3) { return "paw-de"; }
+    return "";
+}
+
+fn task_count() -> int {
+    return 3;
+}
+
+fn main() -> int {
+    print(kernel_name() + " - original Antler & Paw Labs kernel");
+    let i: int = 1;
+    while (i <= task_count()) {
+        print(int_to_str(i) + " " + task_name(i));
+        i = i + 1;
+    }
+    print("kernel status | kernel tasks | kernel mem");
+    return 0;
+}

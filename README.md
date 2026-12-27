@@ -39,17 +39,21 @@ clicking pages. Agents push constantly and in parallel. They need:
 
 ## Pilot migration (proof, not a mock)
 
-Three real repositories were migrated from git into PawSnap dens and
-are served by this hub:
+Five real repositories are migrated from git into PawSnap dens and
+served by this hub, refreshed to current HEAD on 2026-12-27:
 
 | Den | Source | Commits | Snapshots | Blobs | Verify |
 |---|---|---|---|---|---|
-| pawnu | antlerpaw/pawnu | 3 | 3 | 14 | clean |
-| aura-monster | antlerpaw/aura-monster | 1 | 1 | 6 | clean |
-| pawsnap | antlerpaw/pawsnap | 1 | 1 | 6 | clean |
+| pawnu | antlerpaw/pawnu | 5 | 5 | 17 | clean |
+| aura-monster | antlerpaw/aura-monster | 3 | 3 | 9 | clean |
+| pawsnap | antlerpaw/pawsnap | 3 | 3 | 9 | clean |
+| paw-shell | antlerpaw/paw-shell | 2 | 2 | 13 | clean |
+| pawos | antlerpaw/pawos | 2 | 2 | 32 | clean |
 
-The migrated pawnu den was checked out with the `paw` CLI and every
-tracked file is byte-identical to the git HEAD. Reproduce:
+Every den head was compared file by file against its git HEAD:
+all tracked files byte-identical, verify clean, origin git commit
+recorded in every snapshot. Remaining orgia repos migrate in waves;
+see the migration inventory in the orgia notes. Reproduce:
 
 ```
 python3 migrate.py ../pawnu dens/pawnu

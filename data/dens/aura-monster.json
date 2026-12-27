@@ -1,5 +1,11 @@
 {
   "head_files": {
+    ".github/workflows/flakehub.yml": {
+      "hash": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+      "size": 504,
+      "text": "name: Publish to FlakeHub\non:\n  push:\n    branches: [main]\n  workflow_dispatch:\njobs:\n  flakehub-publish:\n    runs-on: ubuntu-latest\n    permissions:\n      id-token: write\n      contents: read\n    steps:\n      - uses: actions/checkout@v5\n      - uses: DeterminateSystems/determinate-nix-action@v3\n      - name: Check flake\n        run: nix flake check --all-systems || nix flake check\n      - uses: DeterminateSystems/flakehub-push@main\n        with:\n          rolling: true\n          visibility: public\n",
+      "truncated": false
+    },
     ".github/workflows/pages.yml": {
       "hash": "f2b85587b52bc05769184959eb4bebe1b1b1c2a07145d6ebc5c9cc8564bd37cd",
       "size": 765,
@@ -10,6 +16,12 @@
       "hash": "f067e741256c7dbc90d7fdac06f5c3dba6b0cbc9e82f6c49a1f33c11680bee42",
       "size": 1141,
       "text": "# Aura Monster - Stairs Climber\n\nHand drawn stairs climber by Antler & Paw Labs. The Aura Monster climbs\nendless wobbly stairs, farms aura orbs, dodges bananas and spikes, and\ntries to stay ahead of Daniel.\n\nPlay: https://antlerpaw.github.io/aura-monster/\n\n## How to play\n\n- Phone: tap left / up / right, or swipe on the stairs.\n- Desktop: arrow keys, A / W / D, or space for straight up.\n- Land on the next stair (the green outline). A wrong lane ends the run.\n- Aura orbs restore aura. Cracked steps, bananas and spikes drain it.\n  Aura at zero means Daniel wins this one.\n- Fast rhythm steps and long combos score more.\n\n## News\n\n- 2026-12-27: first release. Hand drawn canvas monster (ink wobble lines,\n  aura flame halo, horns, one big eye), seeded stairs, rival Daniel,\n  aura meter, combo scoring, phone portrait layout, logic tests.\n\n## Development\n\nNo build step, no dependencies, no AI graphics, no copied assets - every\nline is drawn in code in `index.html`, game rules live in `logic.mjs`.\n\n```sh\nnode --test \"tests/*.test.mjs\"\npython3 -m http.server 8000\n```\n\nAI-assisted development, disclosed honestly. Original code and art.\n",
+      "truncated": false
+    },
+    "flake.nix": {
+      "hash": "f77747a88bd9b4dbe0612b11c5b9981ab10d3356cca2bfcd5000028d294077b7",
+      "size": 1556,
+      "text": "{\n  description = \"Aura Monster - hand drawn stairs climber web game by Antler & Paw Labs\";\n\n  inputs.nixpkgs.url = \"https://flakehub.com/f/NixOS/nixpkgs/0.1\";\n\n  outputs = { self, nixpkgs }:\n    let\n      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"aarch64-darwin\" ];\n      forAllSystems = nixpkgs.lib.genAttrs systems;\n    in\n    {\n      packages = forAllSystems (system:\n        let pkgs = import nixpkgs { inherit system; };\n        in {\n          default = pkgs.stdenv.mkDerivation {\n            pname = \"aura-monster\";\n            version = \"0.1.0\";\n            src = self;\n            dontBuild = true;\n            installPhase = ''\n              mkdir -p $out/share/aura-monster $out/bin\n              cp index.html logic.mjs $out/share/aura-monster/\n              cat > $out/bin/aura-monster <<EOF\n              #!${pkgs.bash}/bin/bash\n              echo \"Aura Monster on http://localhost:''${PORT:-8420}\"\n              exec ${pkgs.python3}/bin/python3 -m http.server ''${PORT:-8420} --directory $out/share/aura-monster\n              EOF\n              chmod +x $out/bin/aura-monster\n            '';\n            meta = {\n              description = \"Aura Monster - hand drawn stairs climber, phone first\";\n              homepage = \"https://antlerpaw.github.io/aura-monster/\";\n              mainProgram = \"aura-monster\";\n            };\n          };\n        });\n\n      apps = forAllSystems (system: {\n        default = {\n          type = \"app\";\n          program = \"${self.packages.${system}.default}/bin/aura-monster\";\n        };\n      });\n    };\n}\n",
       "truncated": false
     },
     "index.html": {
@@ -37,6 +49,75 @@
     }
   },
   "snapshots": [
+    {
+      "author": "cwelik67",
+      "branch": "main",
+      "changed": {
+        "added": [],
+        "modified": [
+          "flake.nix"
+        ],
+        "removed": []
+      },
+      "diff": "--- a/flake.nix\n+++ b/flake.nix\n@@ -5,7 +5,7 @@\n \n   outputs = { self, nixpkgs }:\n     let\n-      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"x86_64-darwin\" \"aarch64-darwin\" ];\n+      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"aarch64-darwin\" ];\n       forAllSystems = nixpkgs.lib.genAttrs systems;\n     in\n     {\n",
+      "diff_truncated": false,
+      "files": {
+        ".github/workflows/flakehub.yml": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+        ".github/workflows/pages.yml": "f2b85587b52bc05769184959eb4bebe1b1b1c2a07145d6ebc5c9cc8564bd37cd",
+        "README.md": "f067e741256c7dbc90d7fdac06f5c3dba6b0cbc9e82f6c49a1f33c11680bee42",
+        "flake.nix": "f77747a88bd9b4dbe0612b11c5b9981ab10d3356cca2bfcd5000028d294077b7",
+        "index.html": "df533658d94cc391974a1d1b11e2cddf91c5f7622ea49431f23b56c4d4db842a",
+        "logic.mjs": "cdfd7edb6d99d298241aad990911d0b0332f257bef05ae0d5afd453650b60e1c",
+        "screenshot.png": "7836ebec2292d91eecb26d0c5cd1101807819b680061f44b573bf20be89f7479",
+        "tests/logic.test.mjs": "91809fca735bc6ed15bbe80e62a91961102e95e9cdfd3afa0285617e3e14a502"
+      },
+      "id": "74874cad1d99eb0fd85aec2bee04875fa14fe0d4dc2877ebc3b37a9fc44d9321",
+      "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+      "origin": {
+        "commit": "b1ca35cf60b55fac2a0675fcd10dd441a4835f52",
+        "source_repo": "aura-monster",
+        "vcs": "git"
+      },
+      "parents": [
+        "dd2e0bc057f0c938974cc59e2cf7d29c77a7e07ef8f3cf4faf5fda5e5caa1ca6"
+      ],
+      "time": "2026-12-27T01:03:23+00:00"
+    },
+    {
+      "author": "cwelik67",
+      "branch": "main",
+      "changed": {
+        "added": [
+          ".github/workflows/flakehub.yml",
+          "flake.nix"
+        ],
+        "modified": [],
+        "removed": []
+      },
+      "diff": "--- a/.github/workflows/flakehub.yml\n+++ b/.github/workflows/flakehub.yml\n@@ -0,0 +1,20 @@\n+name: Publish to FlakeHub\n+on:\n+  push:\n+    branches: [main]\n+  workflow_dispatch:\n+jobs:\n+  flakehub-publish:\n+    runs-on: ubuntu-latest\n+    permissions:\n+      id-token: write\n+      contents: read\n+    steps:\n+      - uses: actions/checkout@v5\n+      - uses: DeterminateSystems/determinate-nix-action@v3\n+      - name: Check flake\n+        run: nix flake check --all-systems || nix flake check\n+      - uses: DeterminateSystems/flakehub-push@main\n+        with:\n+          rolling: true\n+          visibility: public\n--- a/flake.nix\n+++ b/flake.nix\n@@ -0,0 +1,45 @@\n+{\n+  description = \"Aura Monster - hand drawn stairs climber web game by Antler & Paw Labs\";\n+\n+  inputs.nixpkgs.url = \"https://flakehub.com/f/NixOS/nixpkgs/0.1\";\n+\n+  outputs = { self, nixpkgs }:\n+    let\n+      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"x86_64-darwin\" \"aarch64-darwin\" ];\n+      forAllSystems = nixpkgs.lib.genAttrs systems;\n+    in\n+    {\n+      packages = forAllSystems (system:\n+        let pkgs = import nixpkgs { inherit system; };\n+        in {\n+          default = pkgs.stdenv.mkDerivation {\n+            pname = \"aura-monster\";\n+            version = \"0.1.0\";\n+            src = self;\n+            dontBuild = true;\n+            installPhase = ''\n+              mkdir -p $out/share/aura-monster $out/bin\n+              cp index.html logic.mjs $out/share/aura-monster/\n+              cat > $out/bin/aura-monster <<EOF\n+              #!${pkgs.bash}/bin/bash\n+              echo \"Aura Monster on http://localhost:''${PORT:-8420}\"\n+              exec ${pkgs.python3}/bin/python3 -m http.server ''${PORT:-8420} --directory $out/share/aura-monster\n+              EOF\n+              chmod +x $out/bin/aura-monster\n+            '';\n+            meta = {\n+              description = \"Aura Monster - hand drawn stairs climber, phone first\";\n+              homepage = \"https://antlerpaw.github.io/aura-monster/\";\n+              mainProgram = \"aura-monster\";\n+            };\n+          };\n+        });\n+\n+      apps = forAllSystems (system: {\n+        default = {\n+          type = \"app\";\n+          program = \"${self.packages.${system}.default}/bin/aura-monster\";\n+        };\n+      });\n+    };\n+}\n",
+      "diff_truncated": false,
+      "files": {
+        ".github/workflows/flakehub.yml": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+        ".github/workflows/pages.yml": "f2b85587b52bc05769184959eb4bebe1b1b1c2a07145d6ebc5c9cc8564bd37cd",
+        "README.md": "f067e741256c7dbc90d7fdac06f5c3dba6b0cbc9e82f6c49a1f33c11680bee42",
+        "flake.nix": "a1b1ecce11a661c1a1fda8593899e73cb93a1a9f10998a6eaed57170a4421e08",
+        "index.html": "df533658d94cc391974a1d1b11e2cddf91c5f7622ea49431f23b56c4d4db842a",
+        "logic.mjs": "cdfd7edb6d99d298241aad990911d0b0332f257bef05ae0d5afd453650b60e1c",
+        "screenshot.png": "7836ebec2292d91eecb26d0c5cd1101807819b680061f44b573bf20be89f7479",
+        "tests/logic.test.mjs": "91809fca735bc6ed15bbe80e62a91961102e95e9cdfd3afa0285617e3e14a502"
+      },
+      "id": "dd2e0bc057f0c938974cc59e2cf7d29c77a7e07ef8f3cf4faf5fda5e5caa1ca6",
+      "message": "Package as Nix flake, publish separately to FlakeHub (rolling, public)",
+      "origin": {
+        "commit": "4caa8b386f89104349e9e7b42780c91392d75e19",
+        "source_repo": "aura-monster",
+        "vcs": "git"
+      },
+      "parents": [
+        "69930ba3854d0cb63f986373a44aa5f58934abd5b4040a01cfc76d31eedf78e4"
+      ],
+      "time": "2026-12-27T01:01:46+00:00"
+    },
     {
       "author": "cwelik67",
       "branch": "main",
@@ -74,22 +155,22 @@
     }
   ],
   "summary": {
-    "blob_bytes": 89156,
-    "blobs": 6,
+    "blob_bytes": 92788,
+    "blobs": 9,
     "branches": {
-      "main": "69930ba3854d0cb63f986373a44aa5f58934abd5b4040a01cfc76d31eedf78e4"
+      "main": "74874cad1d99eb0fd85aec2bee04875fa14fe0d4dc2877ebc3b37a9fc44d9321"
     },
     "head": {
       "author": "cwelik67",
-      "files": 6,
-      "id": "69930ba3854d0cb63f986373a44aa5f58934abd5b4040a01cfc76d31eedf78e4",
-      "message": "Aura Monster stairs climber, hand drawn, phone first",
-      "time": "2026-12-27T00:45:28+00:00"
+      "files": 8,
+      "id": "74874cad1d99eb0fd85aec2bee04875fa14fe0d4dc2877ebc3b37a9fc44d9321",
+      "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+      "time": "2026-12-27T01:03:23+00:00"
     },
     "head_branch": "main",
     "name": "aura-monster",
     "owner": "",
-    "snapshots": 1,
+    "snapshots": 3,
     "verify_problems": []
   }
 }

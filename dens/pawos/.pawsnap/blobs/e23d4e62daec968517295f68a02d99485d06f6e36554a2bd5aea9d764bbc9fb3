@@ -1,0 +1,41 @@
+// Paw Shell core loop spec - Antler & Paw Labs.
+// Native target for the pawos-shell.js pilot: read a line at the paw>
+// prompt, record it in history, dispatch it, print the result, repeat.
+// No host shell, no core utilities: every builtin is PawOS code.
+
+fn prompt() -> string {
+    return "paw> ";
+}
+
+fn pawlang_prompt() -> string {
+    return "pawlang> ";
+}
+
+fn history_limit() -> int {
+    return 500;
+}
+
+fn is_blank(line: string) -> bool {
+    return len(line) == 0;
+}
+
+fn is_exit_word(word: string) -> bool {
+    if (word == "exit") { return true; }
+    if (word == "quit") { return true; }
+    return false;
+}
+
+fn main() -> int {
+    // Spec demo only: the native loop reads lines with read_line()
+    // until exit or end of input, exactly like the pilot.
+    let history: string[] = [];
+    push(history, "help");
+    push(history, "ver");
+    print(prompt() + history[0]);
+    print(prompt() + history[1]);
+    print("history entries: " + int_to_str(len(history)));
+    print("history limit: " + int_to_str(history_limit()));
+    if (is_exit_word("exit")) { print("exit word recognised"); }
+    if (is_blank("")) { print("blank lines are ignored"); }
+    return 0;
+}

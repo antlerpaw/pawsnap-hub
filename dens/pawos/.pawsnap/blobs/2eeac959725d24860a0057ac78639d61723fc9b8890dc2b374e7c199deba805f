@@ -1,0 +1,26 @@
+// PawOS framebuffer text console specification (PawLang)
+// Original design: a grid of cells, each one character plus one
+// attribute byte (foreground in low nibble, background in high nibble).
+// Writing past the last row scrolls the whole grid up by one line.
+
+paw module console
+
+paw type Cell = {
+  ch : char,
+  attr : u8
+}
+
+paw const DEFAULT_ATTR : u8 = 0x07 // light grey on black
+paw const ACCENT_ATTR : u8 = 0x0B  // bright cyan on black, for banners
+
+paw fn init(cols : u32, rows : u32) -> unit
+paw fn clear() -> unit
+paw fn write(text : text) -> u32       // chars actually written
+paw fn write_line(text : text) -> unit // write + newline
+paw fn put_char(ch : char) -> unit     // handles \n, wraps at right edge
+paw fn snapshot() -> list<text>        // rows as plain text, for tests
+paw fn cursor() -> { col : u32, row : u32 }
+
+paw invariant cursor always stays inside the grid
+paw invariant snapshot() returns exactly rows lines of exactly cols chars
+paw panics when cols < 40 or rows < 10

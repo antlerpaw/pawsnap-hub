@@ -1,0 +1,25 @@
+{
+  "author": "cwelik67",
+  "branch": "main",
+  "files": {
+    ".github/workflows/ci.yml": "c34f2f0e68b79eb7ecbcd56f2b53727bb35795637fbbffde1df096842d2ccb72",
+    ".gitignore": "4a6dbd62054d68ecf3ee9c1ee8a67ee4e964b383699bd52c751dca9d64161f91",
+    "Makefile": "a305e119e5f0d18bfbfedced138166b57957b35601331d27c159af9a6bedcf03",
+    "README.md": "b751ceee558072e84f95f91dffab84d95cc054830f41deb6d73789256e0ab47c",
+    "docs/templeos-paw.md": "367f0d65e9486de201ae93cdad83522671d32ac35e75cb2338a39d1c47ef16a5",
+    "examples/hello.pawsh": "02c0ee045efba95e0b6aca903d1a724c08288b3348fe81104c97ad6ad3d2b95f",
+    "pawlang/shell.paw": "867dcda8bfca0c3f156a059e62616a01c9834ffe441644a780d09e05058047e5",
+    "src/paw.c": "27686572819233d036dff1097d6449e0d4a37747eda6dce03ee21f9e138b0d80",
+    "src/pawlang_repl.c": "442c79e9b6d780d2818a7fccb9de30c6f4cd26d27d4632fe840f20ba82502940",
+    "tests/run.sh": "212a38e4a5e23b2e2ab03a3bf7b24e97025118a4403c8fe448dc75bf1565f0f9"
+  },
+  "id": "af2ef2ea05d0dddd02b87d1814a26269835f3f5d032a1a9e337467b99183113a",
+  "message": "Paw Shell 0.1.0 and PawLang REPL, developed by Antler & Paw Labs",
+  "origin": {
+    "commit": "04a8b8caa189fb944010eb323818d8d319aa7115",
+    "source_repo": "paw-shell",
+    "vcs": "git"
+  },
+  "parents": [],
+  "time": "2026-12-26T19:59:28+00:00"
+}

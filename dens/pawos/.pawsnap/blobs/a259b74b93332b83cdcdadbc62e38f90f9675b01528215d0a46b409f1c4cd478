@@ -1,0 +1,60 @@
+// PawOS DE - burrows (windows) and the burrow manager.
+// A burrow is a floating rectangle with a title bar you drag,
+// three paw buttons (tuck away, stretch, close) and a body.
+
+paw module pawos.de.window
+
+burrow Burrow {
+    id: Text
+    title: Text
+    mark: Mark                 // paw, antler, leaf - hand drawn, never AI
+    x: Int, y: Int
+    width: Int, height: Int
+    state: cozy | tucked | stretched   // normal, minimized, maximized
+    focused: Bool
+
+    fn drag_by(dx: Int, dy: Int) {
+        // Title bar drag. A burrow may slide partly off the meadow
+        // but its title bar always stays reachable.
+        x = clamp(x + dx, -width + 96, den.width - 96)
+        y = clamp(y + dy, 0, den.height - 64)
+    }
+
+    fn tuck()    { state = tucked }     // hide, Trail button remains
+    fn stretch() { state = stretched }  // fill the meadow above the Trail
+    fn cozy()    { state = cozy }       // back to floating size
+    fn close()   { manager.remove(id) }
+}
+
+manager BurrowManager {
+    stack: List<Burrow>        // later in the list = higher on the meadow
+    next_z: Int = 10
+
+    fn open(b: Burrow) {
+        if let old = find(b.id) { focus(old); old.cozy(); return }
+        b.z = next_z; next_z += 1
+        stack.push(b)
+        focus(b)
+        trail.add_button(b)
+    }
+
+    fn focus(b: Burrow) {
+        for other in stack { other.focused = false }
+        b.focused = true
+        b.z = next_z; next_z += 1   // focused burrow rises to the top
+    }
+
+    fn toggle_from_trail(b: Burrow) {
+        // Trail button: tucked -> show and focus.
+        // Focused and visible -> tuck away. Otherwise focus.
+        if b.state == tucked { b.cozy(); focus(b) }
+        else if b.focused    { b.tuck() }
+        else                 { focus(b) }
+    }
+
+    fn remove(id: Text) {
+        stack.retain(|b| b.id != id)
+        trail.remove_button(id)
+        if let top = stack.last_visible() { focus(top) }
+    }
+}

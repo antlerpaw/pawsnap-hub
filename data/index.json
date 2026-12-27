@@ -27,63 +27,101 @@
   ],
   "dens": [
     {
-      "blob_bytes": 89156,
-      "blobs": 6,
+      "blob_bytes": 92788,
+      "blobs": 9,
       "branches": {
-        "main": "69930ba3854d0cb63f986373a44aa5f58934abd5b4040a01cfc76d31eedf78e4"
+        "main": "74874cad1d99eb0fd85aec2bee04875fa14fe0d4dc2877ebc3b37a9fc44d9321"
       },
       "head": {
         "author": "cwelik67",
-        "files": 6,
-        "id": "69930ba3854d0cb63f986373a44aa5f58934abd5b4040a01cfc76d31eedf78e4",
-        "message": "Aura Monster stairs climber, hand drawn, phone first",
-        "time": "2026-12-27T00:45:28+00:00"
+        "files": 8,
+        "id": "74874cad1d99eb0fd85aec2bee04875fa14fe0d4dc2877ebc3b37a9fc44d9321",
+        "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+        "time": "2026-12-27T01:03:23+00:00"
       },
       "head_branch": "main",
       "name": "aura-monster",
-      "owner": "",
-      "snapshots": 1,
-      "verify_problems": []
-    },
-    {
-      "blob_bytes": 506058,
-      "blobs": 14,
-      "branches": {
-        "main": "43d723c84616230aef0940b1932e84fbe4e0b9ce85bd97bc1701fd1c88aa3075"
-      },
-      "head": {
-        "author": "cwelik67",
-        "files": 6,
-        "id": "43d723c84616230aef0940b1932e84fbe4e0b9ce85bd97bc1701fd1c88aa3075",
-        "message": "PawNU 0.3.0: 65 more core tools, 85 total\n\nbasename dirname realpath readlink ln chmod chown stat file du df\nfree uname hostname whoami id env printenv date sleep seq yes true\nfalse test [ printf tee xargs diff cmp comm join paste expand\nunexpand fold fmt nl od hexdump md5sum sha256sum base64 tar gzip\ngunzip ps kill jobs nice nohup timeout watch clear reset tput stty\ntty groups users logname arch nproc uptime.\n\nAll original code: MD5/SHA-256 from their public specifications,\nustar tar, LCS diff, /proc based ps/free/uptime. gzip via zlib.\njobs is an honest standalone stub (shell builtin owns job control).\n269 tests, up from 99.",
-        "time": "2026-12-27T00:55:32+00:00"
-      },
-      "head_branch": "main",
-      "name": "pawnu",
       "owner": "",
       "snapshots": 3,
       "verify_problems": []
     },
     {
-      "blob_bytes": 32193,
-      "blobs": 6,
+      "blob_bytes": 94957,
+      "blobs": 13,
       "branches": {
-        "main": "c79eeeab5d39e8764e120e739821ce13d9bfaa1fa435e98af333971b3af9a325"
+        "main": "ecbf919b6de88c815b19bc542f272ef739a9df4c449b060376e800697b6bcb72"
       },
       "head": {
         "author": "cwelik67",
-        "files": 6,
-        "id": "c79eeeab5d39e8764e120e739821ce13d9bfaa1fa435e98af333971b3af9a325",
-        "message": "PawSnap pilot: original snapshot-based version control\n\nSnapshot documents with full manifests, content-addressed blob store,\nbasket staging, branches as text files. init/add/status/commit/log/\ndiff/branch/checkout/show/verify, .pawignore, 11 unit tests.\nNo git internals copied.",
-        "time": "2026-12-27T00:50:27+00:00"
+        "files": 10,
+        "id": "ecbf919b6de88c815b19bc542f272ef739a9df4c449b060376e800697b6bcb72",
+        "message": "Integrate PawNU tools via pawnu builtin",
+        "time": "2026-12-27T00:47:58+00:00"
+      },
+      "head_branch": "main",
+      "name": "paw-shell",
+      "owner": "",
+      "snapshots": 2,
+      "verify_problems": []
+    },
+    {
+      "blob_bytes": 509450,
+      "blobs": 17,
+      "branches": {
+        "main": "4d2ad25677b79702b6f5100402592e776f63aa9a8da142f6c42c5d24b33a7dc8"
+      },
+      "head": {
+        "author": "cwelik67",
+        "files": 8,
+        "id": "4d2ad25677b79702b6f5100402592e776f63aa9a8da142f6c42c5d24b33a7dc8",
+        "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+        "time": "2026-12-27T01:03:18+00:00"
+      },
+      "head_branch": "main",
+      "name": "pawnu",
+      "owner": "",
+      "snapshots": 5,
+      "verify_problems": []
+    },
+    {
+      "blob_bytes": 302099,
+      "blobs": 32,
+      "branches": {
+        "main": "af98b48ee97fa598518cbdf691f1963c3265018e588ba7712fe893512e02ba49"
+      },
+      "head": {
+        "author": "cwelik67",
+        "files": 29,
+        "id": "af98b48ee97fa598518cbdf691f1963c3265018e588ba7712fe893512e02ba49",
+        "message": "Catalog PawNU utilities in PawOS pilot shell",
+        "time": "2026-12-27T00:48:01+00:00"
+      },
+      "head_branch": "main",
+      "name": "pawos",
+      "owner": "",
+      "snapshots": 2,
+      "verify_problems": []
+    },
+    {
+      "blob_bytes": 35591,
+      "blobs": 9,
+      "branches": {
+        "main": "d3e0cf973f8da68afa3a685e381bbb752bc233660056dd6fbd3d13d1f57dbfab"
+      },
+      "head": {
+        "author": "cwelik67",
+        "files": 8,
+        "id": "d3e0cf973f8da68afa3a685e381bbb752bc233660056dd6fbd3d13d1f57dbfab",
+        "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+        "time": "2026-12-27T01:03:20+00:00"
       },
       "head_branch": "main",
       "name": "pawsnap",
       "owner": "",
-      "snapshots": 1,
+      "snapshots": 3,
       "verify_problems": []
     }
   ],
   "format": "pawsnap-hub-export/1",
-  "generated": "2026-12-27T01:13:02Z"
+  "generated": "2026-12-27T01:14:22Z"
 }

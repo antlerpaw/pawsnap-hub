@@ -1,5 +1,11 @@
 {
   "head_files": {
+    ".github/workflows/flakehub.yml": {
+      "hash": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+      "size": 504,
+      "text": "name: Publish to FlakeHub\non:\n  push:\n    branches: [main]\n  workflow_dispatch:\njobs:\n  flakehub-publish:\n    runs-on: ubuntu-latest\n    permissions:\n      id-token: write\n      contents: read\n    steps:\n      - uses: actions/checkout@v5\n      - uses: DeterminateSystems/determinate-nix-action@v3\n      - name: Check flake\n        run: nix flake check --all-systems || nix flake check\n      - uses: DeterminateSystems/flakehub-push@main\n        with:\n          rolling: true\n          visibility: public\n",
+      "truncated": false
+    },
     ".gitignore": {
       "hash": "f7d5fcb2951e37f9919f8057986e17f3c5c0bfcd0d3a02ff7b9710331aac45e1",
       "size": 7,
@@ -24,6 +30,12 @@
       "text": "# PawNU\n\n**Developed by Antler & Paw Labs.** Original core utilities for\nPaw Shell and Paw OS, written from scratch in C11 on POSIX\nsyscalls. PawNU is not GNU coreutils and contains no GNU code;\nonly the familiar command names and POSIX-ish option conventions\nare shared, so scripts and muscle memory keep working.\n\nPaw Shell (`antlerpaw/paw-shell`) already ships `pwd` and `echo`\nas builtins, plus `cd export unset alias unalias history help\nexit jobs fg bg wait type set true false pawlang version`.\nEverything else a shell session needs lives here as standalone\ntools, so they also work outside Paw Shell: 85 tools in one\nmulticall binary as of 0.3.0, from `cat` and `ls` to `tar`,\n`diff`, `ps` and `watch`. The long road is a PawLang rewrite\nwith parity tests, piece by piece, never faked.\n\n## Build, test, install\n\n```sh\nmake pawnu\nmake test\nmake install PREFIX=$HOME/.local   # pawnu plus tool symlinks\n```\n\nOne multicall binary: run `pawnu cat file`, or install the\nsymlinks and run plain `cat file`. `pawnu --list` prints the\ntool catalog.\n\n## Tools\n\n| Tool | Supported |\n| --- | --- |\n| `cat` | files, `-` for stdin, binary safe, continues past errors |\n| `ls` | `-a -l -1 -F`, sorted, one entry per line, file operands first, directory headers |\n| `cp` | `-r -R -v`, many sources into a directory, symlinks copied as symlinks, mode bits preserved, refuses copying a file onto itself or a directory into itself |\n| `mv` | `-v -n -f`, many sources into a directory, cross-filesystem fallback via copy plus remove, refuses moving a file onto itself |\n| `rm` | `-r -R -f -v`, refuses `/`, `.` and `..` |\n| `mkdir` | `-p -v` |\n| `echo` | `-n -e -E` with `\\n \\t \\r \\\\ \\0` escapes under `-e` |\n| `pwd` | `-L` (validated `$PWD`) and `-P` |\n| `touch` | `-c -a -m`, creates missing files |\n| `head` | `-n N`, `-n -N` (all but last N), `-c N`, `-N`, headers for many files |\n| `tail` | `-n N`, `-n +N` (from line N), `-c N`, `-N`, headers for many files |\n| `wc` | `-l -w -c -m` (UTF-8 code points), stdin, totals |\n| `grep` | `-i -v -n -c -l -q -F -E -w -r`, `-e PATTERN`, exit 1 on no match, 2 on error |\n| `sed` | `s///` with `g`/`p` flags and `&`/`\\1` replacement, `d`, `p`, `q`, line/`$`/regex addresses and ranges, `-n -E -i` |\n| `awk` | original subset: `BEGIN`/`END`, regex and expression patterns, `print`/`printf`, fields `$0..$NF`, `NR`, `NF`, `-F`, `-v`, variables, `+=`, `++`, `length()` |\n| `find` | `-name`, `-path`, `-type f|d|l`, `-maxdepth`, `-empty`, `-print0`, sorted walk |\n| `sort` | `-r -n -f -u`, files or stdin |\n| `uniq` | `-c -d -u -i`, adjacent duplicates |\n| `cut` | `-d DELIM -f LIST`, `-c LIST`, ranges, `-s` |\n| `tr` | ranges, escapes, `[:classes:]`, `-d`, `-s` |\n\n| `basename` / `dirname` | `-a`, `-s SUFFIX`, `-z`, trailing slashes, `/` |\n| `realpath` / `readlink` | `-e` must exist, `-m` lexical, `-f` canonicalise existing prefix, `-n` |\n| `ln` | `-s -f -v -n`, many targets into a directory |\n| `chmod` | octal and symbolic (`u+x`, `a=r`, `g-w`, `X`, `s`, `t`, copy-perms), `-R -v -c` |\n| `chown` | `OWNER[:GROUP]`, `:GROUP`, numeric ids, `-R -v -h` |\n| `stat` | default report, `-t` terse, `-c FORMAT` with `%n %s %F %a %A %u %U %g %G %h %i %x %y %z` and friends |\n| `file` | `-b -i`, magic sniffing: ELF, PNG, JPEG, GIF, PDF, zip, gzip, xz, bzip2, tar, shebang, text vs data |\n| `du` | `-s -h -a -c -b -k -m`, `--max-depth`, hardlink dedupe |\n| `df` | `-h -k -m`, path operands or all mounted filesystems from `/proc/mounts` |\n| `free` | `-h -k -m -g -b`, from `/proc/meminfo` |\n| `uname` / `arch` | `-a -s -n -r -v -m -p -i -o` |\n| `hostname` | print, `-s` short, `-f` fqdn, `-i` addresses, set with an operand |\n| `whoami` / `logname` / `groups` / `users` | effective user, login name, group list, utmp users |\n| `id` | `-u -g -G -n -r`, optional user operand |\n| `env` / `printenv` | `-i`, `-u NAME`, `NAME=VALUE`, run a command, exit 127/126 |\n| `date` | `+FORMAT`, `-u`, `-d @EPOCH` and `-d 'YYYY-MM-DD HH:MM:SS'`, `-r FILE`, `-I`, `-R` |\n| `sleep` | fractional, `s m h d` suffixes, several operands summed |\n| `seq` | first/incr/last, floats, `-w` zero pad, `-s SEP`, `-f FORMAT` |\n| `yes` / `true` / `false` | the classics |\n| `test` / `[` | file, string and integer tests, `!`, `-a`, `-o`, parentheses, `-nt -ot -ef` |\n| `printf` | format reuse, `%d %i %u %x %o %c %s %f %e %g`, width/precision/`*`, `%b`, escapes |\n| `tee` | `-a` append, `-i` ignore SIGINT, many files |\n| `xargs` | quoting, `-0`, `-d`, `-n`, `-I REPL`, `-r`, `-t`, `-E`, exit 123 on failures |\n| `diff` | normal and `-u` unified with hunks, `-q`, `-r` directories, `-i`, `-w`, `-L` labels, binary notice |\n| `cmp` | byte/line report, `-l` list, `-s` silent, `-n` limit, skips |\n| `comm` | `-1 -2 -3` column suppression |\n| `join` | `-t CHAR`, `-1/-2 FIELD`, `-a 1|2` unpaired, `-e` fill |\n| `paste` | `-d LIST` with escapes, `-s` serial |\n| `expand` / `unexpand` | `-t N`, `-i` initial only, `-a` all blanks |\n| `fold` / `fmt` | `-w N`, fold `-s` at spaces, fmt paragraph reflow |\n| `nl` | `-b a|t|n`, `-n ln|rn|rz`, `-w`, `-s`, `-v`, `-i` |\n| `od` / `hexdump` | od `-A`, `-t x1/c/d/u/o`, `-v`, `-j`, `-N`; hexdump `-C` canonical, `-n`, `-s` |\n| `md5sum` / `sha256sum` | original implementations from RFC 1321 / FIPS 180-4, `-c` check mode |\n| `base64` | encode/decode, `-w COLS`, `-i` ignore garbage |\n| `tar` | ustar create/list/extract, `-z` gzip, `-C`, `-v`, old-style `tar cf`, refuses unsafe paths |\n| `gzip` / `gunzip` | `-d -c -k -f -t -l`, levels `-1` to `-9`, via zlib |\n| `ps` | `/proc` based, `-e -a -f -u USER -p PID`, `aux`/`ef` spellings |\n| `kill` | `-s SIGNAL`, `-SIGNAL`, `-l` list and status decode, process groups |\n| `jobs` | standalone stub: prints nothing (see honest gaps) |\n| `nice` | print level, `-n ADJ` run a command |\n| `nohup` | ignore SIGHUP, `nohup.out` redirection |\n| `timeout` | `-s SIGNAL`, `-k` kill-after, exit 124 on timeout |\n| `watch` | `-n SECONDS`, `-t` no title, runs via `sh -c` |\n| `clear` / `reset` | ANSI clear (with scrollback, `-x` keeps it), full reset plus sane termios |\n| `tput` | `cols lines colors clear cup bold dim smul rev sgr0 civis cnorm home el ed bel setaf setab` |\n| `stty` / `tty` | `-a` report, `sane raw cooked echo -echo icanon size rows/cols`; tty `-s` |\n| `nproc` / `uptime` | online/all CPUs, `--ignore`; uptime `-p` pretty, `-s` since, load averages |\n\nEvery tool takes `--help` and `--version`, `--` ends option\nparsing, errors go to stderr as `pawnu: TOOL: PATH: reason`,\nand exit codes are 0 on success, 1 on a file error, 2 on a\nusage error.\n\n## Honest gaps\n\n- `head` and `tail` read the whole input into memory; fine for\n  everyday files, not yet for multi-gigabyte streams. `cat` and\n  `wc` stream in fixed chunks.\n- `awk` is a subset: no user functions, arrays, `if`/`while`\n  statements or `getline` yet. `sed` has no hold space, branching\n  or `a`/`c`/`i` text commands yet. `grep` has no context lines.\n- No `tail -f`, no `ls` colours or column layout, no `cp -a`\n  ownership/timestamp preservation, no `touch -t/-d` dates, no\n  interactive `-i` prompts anywhere.\n- `jobs` as a standalone binary cannot see the parent shell's\n  job table, so it prints nothing and exits 0; the real `jobs`\n  is the Paw Shell builtin. Same reason there is no standalone\n  `fg`/`bg`/`wait`.\n- `ps`, `free`, `uptime`, `users` and the no-operand `df` read\n  Linux `/proc` and utmp; on Paw OS they need native backends.\n  `ps` has no `-o` field selection yet, `free` has no `-t` total\n  line, `tput` knows a fixed ANSI capability set instead of a\n  terminfo database, and `stty` knows a subset of settings.\n- `diff` is an LCS over whole files in memory: fine for source\n  files, not for huge ones. No side-by-side `-y`, no context\n  `-c` format, `-B` is accepted but not honoured.\n- `tar` is ustar only: no pax extensions, sparse files, or\n  names that cannot split into prefix plus 100 bytes. `gzip`\n  uses zlib for the DEFLATE stream. `hexdump` has no `-e`\n  format strings, `od` a subset of `-t` types, `fmt` no\n  crown/goal margins, `xargs` no `-P` parallelism, `date -d`\n  only the documented shapes (no \"next friday\"), `printf` no\n  `%q`, `test` no bash `-v`/`-R`, `watch` no `-d` highlighting\n  (accepted, ignored), `file` a small magic table, not the\n  full magic database.\n- Still missing, to write next: `base32 basenc b2sum chcon\n  chgrp chroot cksum csplit dd dir dircolors expr factor\n  hostid install link mkfifo mknod mktemp numfmt pathchk pinky\n  pr ptx rmdir runcon sha1sum sha224sum sha384sum sha512sum\n  shred shuf split stdbuf sum sync tac truncate tsort unlink\n  vdir who`.\n## Layout\n\n- `src/pawnu.c` - all 85 tools, original Antler & Paw Labs code.\n  Links zlib for `gzip` and `tar -z`.\n- `tests/run.sh` - test suite, 269 checks, runs only the built binary.\n- `Makefile` - build, test, install with tool symlinks.\n\n## News\n\n- 0.3.0: 65 more tools (`basename` to `uptime`, plus `gunzip`),\n  85 in one multicall binary, 269 tests. Original MD5/SHA-256,\n  ustar tar, LCS diff, `/proc` ps/free/uptime. `jobs` is an\n  honest standalone stub; the shell builtin owns job control.\n- 0.2.0: eight original text tools (`grep sed awk find sort uniq\n  cut tr`) join the twelve file tools. Twenty tools in one\n  multicall binary, 99 tests. `awk` and `sed` are honest\n  subsets, not full POSIX implementations yet.\n- 0.1.0: first PawNU. Twelve original tools (`cat ls cp mv rm\n  mkdir echo pwd touch head tail wc`) in one multicall C11\n  binary, symlink dispatch, 61 tests.\n",
       "truncated": false
     },
+    "flake.nix": {
+      "hash": "0c29e0fb05abdd5093c0a875f9a704574c009e460c7f02d98ece70fe7156a3d0",
+      "size": 1436,
+      "text": "{\n  description = \"PawNU - original core utilities by Antler & Paw Labs, no GNU code\";\n\n  inputs.nixpkgs.url = \"https://flakehub.com/f/NixOS/nixpkgs/0.1\";\n\n  outputs = { self, nixpkgs }:\n    let\n      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"aarch64-darwin\" ];\n      forAllSystems = nixpkgs.lib.genAttrs systems;\n    in\n    {\n      packages = forAllSystems (system:\n        let pkgs = import nixpkgs { inherit system; };\n        in {\n          default = pkgs.stdenv.mkDerivation {\n            pname = \"pawnu\";\n            version = \"0.3.0\";\n            src = self;\n            buildInputs = [ pkgs.zlib ];\n            installPhase = ''\n              runHook preInstall\n              make install PREFIX=$out\n              runHook postInstall\n            '';\n            doCheck = true;\n            checkTarget = \"test\";\n            meta = {\n              description = \"PawNU - 85 original core utilities in one multicall binary\";\n              homepage = \"https://github.com/antlerpaw/pawnu\";\n              mainProgram = \"pawnu\";\n            };\n          };\n        });\n\n      apps = forAllSystems (system: {\n        default = {\n          type = \"app\";\n          program = \"${self.packages.${system}.default}/bin/pawnu\";\n        };\n      });\n\n      devShells = forAllSystems (system:\n        let pkgs = import nixpkgs { inherit system; };\n        in { default = pkgs.mkShell { packages = [ pkgs.gnumake pkgs.zlib ]; }; });\n    };\n}\n",
+      "truncated": false
+    },
     "src/pawnu.c": {
       "hash": "2c2788d7dda52cc98fb760f0d9c06b46cf51a00b72d75eb9921238a4003d980b",
       "size": 310755,
@@ -38,6 +50,75 @@
     }
   },
   "snapshots": [
+    {
+      "author": "cwelik67",
+      "branch": "main",
+      "changed": {
+        "added": [],
+        "modified": [
+          "flake.nix"
+        ],
+        "removed": []
+      },
+      "diff": "--- a/flake.nix\n+++ b/flake.nix\n@@ -5,7 +5,7 @@\n \n   outputs = { self, nixpkgs }:\n     let\n-      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"x86_64-darwin\" \"aarch64-darwin\" ];\n+      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"aarch64-darwin\" ];\n       forAllSystems = nixpkgs.lib.genAttrs systems;\n     in\n     {\n",
+      "diff_truncated": false,
+      "files": {
+        ".github/workflows/flakehub.yml": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+        ".gitignore": "f7d5fcb2951e37f9919f8057986e17f3c5c0bfcd0d3a02ff7b9710331aac45e1",
+        "LICENSE": "f08b26b7210b723aabe1f3f4aa615da08a06aa59e74554cb8ed3d85067c568b1",
+        "Makefile": "ad7f2385cbe7b6ca8c6b46936a8d731ba4c191973e31cf9021653905ee8e83c9",
+        "README.md": "185b4c4d40b4702a77e97ba78f8783bd4ff0c7473636e39bda6dace4b5f84465",
+        "flake.nix": "0c29e0fb05abdd5093c0a875f9a704574c009e460c7f02d98ece70fe7156a3d0",
+        "src/pawnu.c": "2c2788d7dda52cc98fb760f0d9c06b46cf51a00b72d75eb9921238a4003d980b",
+        "tests/run.sh": "a7d7ad552af6f718a2b9b938bea0dc63b634acdfb5ec5520a93616b4deb23b92"
+      },
+      "id": "4d2ad25677b79702b6f5100402592e776f63aa9a8da142f6c42c5d24b33a7dc8",
+      "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+      "origin": {
+        "commit": "7f3e253cbaa674797dfb6a535daab7ba2e00ff78",
+        "source_repo": "pawnu",
+        "vcs": "git"
+      },
+      "parents": [
+        "5b379c806f655eb30c210f0c9964ec2126a7dcb72714b1d17f41c0c0101fa184"
+      ],
+      "time": "2026-12-27T01:03:18+00:00"
+    },
+    {
+      "author": "cwelik67",
+      "branch": "main",
+      "changed": {
+        "added": [
+          ".github/workflows/flakehub.yml",
+          "flake.nix"
+        ],
+        "modified": [],
+        "removed": []
+      },
+      "diff": "--- a/.github/workflows/flakehub.yml\n+++ b/.github/workflows/flakehub.yml\n@@ -0,0 +1,20 @@\n+name: Publish to FlakeHub\n+on:\n+  push:\n+    branches: [main]\n+  workflow_dispatch:\n+jobs:\n+  flakehub-publish:\n+    runs-on: ubuntu-latest\n+    permissions:\n+      id-token: write\n+      contents: read\n+    steps:\n+      - uses: actions/checkout@v5\n+      - uses: DeterminateSystems/determinate-nix-action@v3\n+      - name: Check flake\n+        run: nix flake check --all-systems || nix flake check\n+      - uses: DeterminateSystems/flakehub-push@main\n+        with:\n+          rolling: true\n+          visibility: public\n--- a/flake.nix\n+++ b/flake.nix\n@@ -0,0 +1,46 @@\n+{\n+  description = \"PawNU - original core utilities by Antler & Paw Labs, no GNU code\";\n+\n+  inputs.nixpkgs.url = \"https://flakehub.com/f/NixOS/nixpkgs/0.1\";\n+\n+  outputs = { self, nixpkgs }:\n+    let\n+      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"x86_64-darwin\" \"aarch64-darwin\" ];\n+      forAllSystems = nixpkgs.lib.genAttrs systems;\n+    in\n+    {\n+      packages = forAllSystems (system:\n+        let pkgs = import nixpkgs { inherit system; };\n+        in {\n+          default = pkgs.stdenv.mkDerivation {\n+            pname = \"pawnu\";\n+            version = \"0.3.0\";\n+            src = self;\n+            buildInputs = [ pkgs.zlib ];\n+            installPhase = ''\n+              runHook preInstall\n+              make install PREFIX=$out\n+              runHook postInstall\n+            '';\n+            doCheck = true;\n+            checkTarget = \"test\";\n+            meta = {\n+              description = \"PawNU - 85 original core utilities in one multicall binary\";\n+              homepage = \"https://github.com/antlerpaw/pawnu\";\n+              mainProgram = \"pawnu\";\n+            };\n+          };\n+        });\n+\n+      apps = forAllSystems (system: {\n+        default = {\n+          type = \"app\";\n+          program = \"${self.packages.${system}.default}/bin/pawnu\";\n+        };\n+      });\n+\n+      devShells = forAllSystems (system:\n+        let pkgs = import nixpkgs { inherit system; };\n+        in { default = pkgs.mkShell { packages = [ pkgs.gnumake pkgs.zlib ]; }; });\n+    };\n+}\n",
+      "diff_truncated": false,
+      "files": {
+        ".github/workflows/flakehub.yml": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+        ".gitignore": "f7d5fcb2951e37f9919f8057986e17f3c5c0bfcd0d3a02ff7b9710331aac45e1",
+        "LICENSE": "f08b26b7210b723aabe1f3f4aa615da08a06aa59e74554cb8ed3d85067c568b1",
+        "Makefile": "ad7f2385cbe7b6ca8c6b46936a8d731ba4c191973e31cf9021653905ee8e83c9",
+        "README.md": "185b4c4d40b4702a77e97ba78f8783bd4ff0c7473636e39bda6dace4b5f84465",
+        "flake.nix": "1a1b089da5683bb7f54208b6a646c1c9d4bbbe0ef4f89c5389c7a4c1828d8736",
+        "src/pawnu.c": "2c2788d7dda52cc98fb760f0d9c06b46cf51a00b72d75eb9921238a4003d980b",
+        "tests/run.sh": "a7d7ad552af6f718a2b9b938bea0dc63b634acdfb5ec5520a93616b4deb23b92"
+      },
+      "id": "5b379c806f655eb30c210f0c9964ec2126a7dcb72714b1d17f41c0c0101fa184",
+      "message": "Package as Nix flake, publish separately to FlakeHub (rolling, public)",
+      "origin": {
+        "commit": "ab25fb30bb5571c4b44748a1df2a9d3038cf0acb",
+        "source_repo": "pawnu",
+        "vcs": "git"
+      },
+      "parents": [
+        "43d723c84616230aef0940b1932e84fbe4e0b9ce85bd97bc1701fd1c88aa3075"
+      ],
+      "time": "2026-12-27T01:01:41+00:00"
+    },
     {
       "author": "cwelik67",
       "branch": "main",
@@ -145,22 +226,22 @@
     }
   ],
   "summary": {
-    "blob_bytes": 506058,
-    "blobs": 14,
+    "blob_bytes": 509450,
+    "blobs": 17,
     "branches": {
-      "main": "43d723c84616230aef0940b1932e84fbe4e0b9ce85bd97bc1701fd1c88aa3075"
+      "main": "4d2ad25677b79702b6f5100402592e776f63aa9a8da142f6c42c5d24b33a7dc8"
     },
     "head": {
       "author": "cwelik67",
-      "files": 6,
-      "id": "43d723c84616230aef0940b1932e84fbe4e0b9ce85bd97bc1701fd1c88aa3075",
-      "message": "PawNU 0.3.0: 65 more core tools, 85 total\n\nbasename dirname realpath readlink ln chmod chown stat file du df\nfree uname hostname whoami id env printenv date sleep seq yes true\nfalse test [ printf tee xargs diff cmp comm join paste expand\nunexpand fold fmt nl od hexdump md5sum sha256sum base64 tar gzip\ngunzip ps kill jobs nice nohup timeout watch clear reset tput stty\ntty groups users logname arch nproc uptime.\n\nAll original code: MD5/SHA-256 from their public specifications,\nustar tar, LCS diff, /proc based ps/free/uptime. gzip via zlib.\njobs is an honest standalone stub (shell builtin owns job control).\n269 tests, up from 99.",
-      "time": "2026-12-27T00:55:32+00:00"
+      "files": 8,
+      "id": "4d2ad25677b79702b6f5100402592e776f63aa9a8da142f6c42c5d24b33a7dc8",
+      "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+      "time": "2026-12-27T01:03:18+00:00"
     },
     "head_branch": "main",
     "name": "pawnu",
     "owner": "",
-    "snapshots": 3,
+    "snapshots": 5,
     "verify_problems": []
   }
 }

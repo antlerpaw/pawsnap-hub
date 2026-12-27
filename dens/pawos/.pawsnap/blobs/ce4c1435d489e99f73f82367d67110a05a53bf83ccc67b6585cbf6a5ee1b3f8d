@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PawOS - Den Desktop Pilot</title>
+<style>
+  /* PawOS DE web pilot. Original Antler & Paw design, hand drawn
+     CSS and canvas only. No external libraries, no AI graphics. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: "Comic Sans MS", "Chalkboard SE", ui-rounded, system-ui, sans-serif;
+    background: #f7e8c9; color: #3d2b1a; user-select: none;
+  }
+  #meadow { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* Desktop icons */
+  #icons { position: fixed; top: 18px; left: 18px; display: flex; flex-direction: column; gap: 14px; z-index: 2; }
+  .icon {
+    width: 92px; padding: 10px 4px 8px; text-align: center; cursor: pointer;
+    background: rgba(255,250,235,.72); border: 3px solid #3d2b1a;
+    border-radius: 18px 22px 16px 24px / 22px 16px 24px 18px;
+    box-shadow: 3px 4px 0 rgba(61,43,26,.35);
+  }
+  .icon:hover { background: #fff7e0; transform: rotate(-1deg); }
+  .icon .glyph { font-size: 30px; line-height: 1.1; display: block; }
+  .icon .label { font-size: 13px; font-weight: 700; }
+
+  /* Burrows (windows) */
+  .burrow {
+    position: fixed; display: flex; flex-direction: column; min-width: 280px; min-height: 180px;
+    background: #fffaf0; border: 4px solid #3d2b1a;
+    border-radius: 20px 24px 18px 26px / 24px 18px 26px 20px;
+    box-shadow: 7px 9px 0 rgba(61,43,26,.30); overflow: hidden;
+  }
+  .burrow.focused { box-shadow: 9px 12px 0 rgba(61,43,26,.42); }
+  .burrow:not(.focused) { opacity: .94; }
+  .burrow.tucked { display: none; }
+  .titlebar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    background: repeating-linear-gradient(-45deg, #f4b8c1 0 14px, #f7c6cd 14px 28px);
+    border-bottom: 4px solid #3d2b1a; cursor: grab; touch-action: none; flex: none;
+  }
+  .burrow:not(.focused) .titlebar { background: #e8dcc4; }
+  .titlebar:active { cursor: grabbing; }
+  .titlebar .mark { font-size: 18px; }
+  .titlebar .title { font-weight: 800; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .winbtn {
+    width: 28px; height: 28px; flex: none; cursor: pointer; font-weight: 900; font-size: 14px;
+    background: #fffaf0; color: #3d2b1a; border: 3px solid #3d2b1a;
+    border-radius: 50% 46% 54% 48% / 48% 54% 46% 52%;
+  }
+  .winbtn:hover { background: #ffe08a; }
+  .winbtn.close:hover { background: #ff9d9d; }
+  .body { flex: 1; overflow: auto; padding: 14px 16px; font-size: 15px; line-height: 1.5; }
+  .resize {
+    position: absolute; right: 2px; bottom: 2px; width: 22px; height: 22px;
+    cursor: nwse-resize; touch-action: none;
+    background: linear-gradient(135deg, transparent 55%, #3d2b1a 55%, #3d2b1a 65%, transparent 65%, transparent 78%, #3d2b1a 78%, #3d2b1a 88%, transparent 88%);
+  }
+
+  /* PawTerm */
+  .term-body { background: #2b1d12; color: #ffd9a0; font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 14px; padding: 12px 14px; cursor: text; }
+  .term-out { white-space: pre-wrap; word-break: break-word; }
+  .term-line { display: flex; gap: 6px; }
+  .term-prompt { color: #f4b8c1; font-weight: 700; flex: none; }
+  .term-input { flex: 1; background: transparent; border: none; outline: none; color: #fff3d6;
+    font: inherit; caret-color: #f4b8c1; }
+
+  .notes-area { width: 100%; height: 100%; min-height: 140px; resize: none; border: 3px dashed #b08968;
+    border-radius: 14px; padding: 10px; font: inherit; background: #fffdf4; color: #3d2b1a; outline: none; }
+  .paint-wrap { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  .paint-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .swatch { width: 26px; height: 26px; border: 3px solid #3d2b1a; border-radius: 50%; cursor: pointer; }
+  .paint-canvas { flex: 1; width: 100%; min-height: 160px; background: #fffdf4; border: 3px solid #3d2b1a;
+    border-radius: 14px; cursor: crosshair; touch-action: none; }
+  .about-paw { font-size: 54px; text-align: center; }
+  .chip { display: inline-block; background: #ffe08a; border: 3px solid #3d2b1a; border-radius: 999px;
+    padding: 2px 12px; font-weight: 800; margin: 4px 4px 0 0; }
+
+  /* Trail (taskbar) */
+  #trail {
+    position: fixed; left: 10px; right: 10px; bottom: 10px; height: 58px; z-index: 9000;
+    display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+    background: rgba(255,250,235,.94); border: 4px solid #3d2b1a;
+    border-radius: 26px 30px 24px 32px / 30px 24px 32px 26px;
+    box-shadow: 5px 6px 0 rgba(61,43,26,.35);
+  }
+  #paw-btn {
+    width: 46px; height: 46px; flex: none; font-size: 24px; cursor: pointer;
+    background: #f4b8c1; border: 4px solid #3d2b1a;
+    border-radius: 50% 46% 54% 48% / 48% 54% 46% 52%;
+  }
+  #paw-btn:hover { background: #ffe08a; transform: rotate(-6deg) scale(1.06); }
+  #trail-btns { display: flex; gap: 8px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+  .trail-btn {
+    flex: none; cursor: pointer; font: inherit; font-weight: 800; font-size: 14px;
+    padding: 8px 14px; background: #fffaf0; color: #3d2b1a; border: 3px solid #3d2b1a;
+    border-radius: 999px 940px 980px 920px / 920px 980px 940px 999px;
+  }
+  .trail-btn.focused { background: #a8d8a8; }
+  .trail-btn.tucked { opacity: .55; border-style: dashed; }
+  #clock { flex: none; text-align: right; line-height: 1.15; padding-right: 4px; }
+  #clock .time { font-weight: 900; font-size: 18px; font-variant-numeric: tabular-nums; }
+  #clock .date { font-size: 12px; font-weight: 700; opacity: .75; }
+
+  /* Paw Menu */
+  #paw-menu {
+    position: fixed; left: 14px; bottom: 80px; width: 280px; z-index: 9001; display: none;
+    background: #fffaf0; border: 4px solid #3d2b1a;
+    border-radius: 24px 28px 22px 30px / 28px 22px 30px 24px;
+    box-shadow: 7px 9px 0 rgba(61,43,26,.35); padding: 14px;
+  }
+  #paw-menu.open { display: block; }
+  #paw-menu h2 { font-size: 19px; margin-bottom: 4px; }
+  #paw-menu .sub { font-size: 13px; opacity: .75; margin-bottom: 10px; }
+  .menu-item {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; cursor: pointer;
+    font: inherit; font-weight: 800; font-size: 15px; padding: 10px 12px; margin-top: 6px;
+    background: #fff3d6; color: #3d2b1a; border: 3px solid #3d2b1a; border-radius: 16px 19px 15px 20px;
+  }
+  .menu-item:hover { background: #ffe08a; }
+  #paw-menu .foot { margin-top: 12px; font-size: 12px; font-weight: 700; opacity: .65; text-align: center; }
+  @media (max-width: 640px) {
+    .icon { width: 74px; } .icon .glyph { font-size: 24px; }
+    #clock .date { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="meadow" aria-hidden="true"></canvas>
+<nav id="icons" aria-label="Desktop icons"></nav>
+<div id="paw-menu" role="menu" aria-label="Paw Menu"></div>
+<footer id="trail">
+  <button id="paw-btn" title="Paw Menu" aria-label="Open Paw Menu">&#128062;</button>
+  <div id="trail-btns"></div>
+  <div id="clock"><div class="time">--:--:--</div><div class="date">---</div></div>
+</footer>
+
+<script>
+"use strict";
+/* PawOS DE pilot - mirrors de/*.paw: Den, BurrowManager, Trail,
+   PawMenu, PawTerm, DenClock. Original Antler & Paw design. */
+
+var APPS = {
+  terminal: { title: "PawTerm",    mark: "\uD83D\uDC3E", w: 560, h: 380, x: 150, y: 96 },
+  about:    { title: "About PawOS", mark: "\uD83E\uDECE", w: 430, h: 380, x: 742, y: 150 },
+  notes:    { title: "Den Notes",  mark: "\uD83C\uDF3F", w: 430, h: 340 },
+  paint:    { title: "Paw Paint",  mark: "\uD83C\uDFA8", w: 520, h: 420 }
+};
+var openBurrows = {};   /* id -> {el, btn, state, saved} */
+var nextZ = 10;
+var cascade = 0;
+
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+/* ---------- Meadow wallpaper: hand drawn on canvas ---------- */
+function drawPaw(ctx, x, y, s, rot, colour) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.fillStyle = colour;
+  ctx.beginPath(); ctx.ellipse(0, s * 0.35, s * 0.62, s * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+  [[-0.85, -0.35], [-0.3, -0.7], [0.3, -0.7], [0.85, -0.35]].forEach(function (t) {
+    ctx.beginPath(); ctx.ellipse(t[0] * s, t[1] * s, s * 0.26, s * 0.36, t[0] * 0.4, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.restore();
+}
+function drawAntler(ctx, x, y, s, flip, colour) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(flip * s, s);
+  ctx.strokeStyle = colour; ctx.lineWidth = 7; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(14, -46, 34, -78); ctx.stroke();
+  [[8, -26, 30, -44], [18, -48, 44, -58], [28, -66, 52, -84]].forEach(function (b) {
+    ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.quadraticCurveTo(b[2] - 8, b[3] + 8, b[2], b[3]); ctx.stroke();
+  });
+  ctx.restore();
+}
+function paintMeadow() {
+  var c = document.getElementById("meadow"), ctx = c.getContext("2d");
+  c.width = window.innerWidth; c.height = window.innerHeight;
+  var W = c.width, H = c.height;
+  var sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#ffe9c4"); sky.addColorStop(0.55, "#ffd9c0"); sky.addColorStop(1, "#f7c6cd");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  /* sun with hand drawn rays */
+  ctx.strokeStyle = "#e8a13a"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  for (var i = 0; i < 12; i++) {
+    var a = i / 12 * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(W - 150 + Math.cos(a) * 62, 118 + Math.sin(a) * 62);
+    ctx.lineTo(W - 150 + Math.cos(a) * 84, 118 + Math.sin(a) * 84);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#ffdf8a"; ctx.beginPath(); ctx.arc(W - 150, 118, 52, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#3d2b1a"; ctx.lineWidth = 4; ctx.stroke();
+  /* rolling hills */
+  [["#b5d99c", 0.68, 46], ["#8fc97f", 0.78, 60], ["#6fb368", 0.9, 40]].forEach(function (h) {
+    ctx.fillStyle = h[0]; ctx.beginPath(); ctx.moveTo(0, H);
+    for (var x = 0; x <= W; x += 24) ctx.lineTo(x, H * h[1] + Math.sin(x / 190 + h[2]) * h[2] * 0.55);
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  });
+  /* paw trail wandering across the meadow */
+  for (var p = 0; p < 9; p++) {
+    drawPaw(ctx, 150 + p * (W - 300) / 8, H * 0.86 - Math.sin(p / 8 * Math.PI) * H * 0.3 + (p % 2 ? 20 : -20),
+      17, 0.5, "rgba(61,43,26,0.30)");
+  }
+  drawAntler(ctx, 70, H - 92, 1, 1, "rgba(122,82,48,0.8)");
+  drawAntler(ctx, W - 70, H - 92, 1, -1, "rgba(122,82,48,0.8)");
+  ctx.fillStyle = "rgba(61,43,26,0.55)";
+  ctx.font = "800 15px ui-rounded, system-ui, sans-serif";
+  ctx.fillText("PawOS Den - Antler & Paw Labs", 132, H - 96);
+}
+
+/* ---------- Burrow manager (window manager) ---------- */
+function focusBurrow(id) {
+  Object.keys(openBurrows).forEach(function (k) {
+    var b = openBurrows[k], on = k === id;
+    b.el.classList.toggle("focused", on);
+    b.btn.classList.toggle("focused", on && b.state !== "tucked");
+    b.btn.classList.toggle("tucked", b.state === "tucked");
+  });
+  if (openBurrows[id]) openBurrows[id].el.style.zIndex = ++nextZ;
+}
+function openApp(id) {
+  if (openBurrows[id]) {
+    var b = openBurrows[id];
+    if (b.state === "tucked") { b.state = "cozy"; b.el.classList.remove("tucked"); }
+    focusBurrow(id); return;
+  }
+  var app = APPS[id];
+  cascade = (cascade + 1) % 6;
+  var w = Math.min(app.w, window.innerWidth - 24), h = Math.min(app.h, window.innerHeight - 110);
+  var win = el("section", "burrow");
+  win.style.width = w + "px"; win.style.height = h + "px";
+  var wantX = app.x != null ? app.x : (window.innerWidth - w) / 2 - 120 + cascade * 60;
+  var wantY = app.y != null ? app.y : (window.innerHeight - h) / 2 - 60 + cascade * 36;
+  win.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, wantX)) + "px";
+  win.style.top = Math.max(12, Math.min(window.innerHeight - h - 84, wantY)) + "px";
+  win.setAttribute("aria-label", app.title);
+
+  var bar = el("div", "titlebar");
+  bar.appendChild(el("span", "mark", app.mark));
+  bar.appendChild(el("span", "title", app.title));
+  var tuck = el("button", "winbtn", "\u2013"); tuck.title = "Tuck away (minimize)";
+  var stretch = el("button", "winbtn", "\u25A1"); stretch.title = "Stretch (maximize)";
+  var close = el("button", "winbtn close", "\u00D7"); close.title = "Close";
+  bar.appendChild(tuck); bar.appendChild(stretch); bar.appendChild(close);
+  win.appendChild(bar);
+
+  var body = el("div", "body");
+  buildBody(id, body);
+  win.appendChild(body);
+  var grip = el("div", "resize"); grip.title = "Resize";
+  win.appendChild(grip);
+  document.body.appendChild(win);
+
+  var btn = el("button", "trail-btn", app.mark + " " + app.title);
+  document.getElementById("trail-btns").appendChild(btn);
+  var rec = { el: win, btn: btn, state: "cozy", saved: null };
+  openBurrows[id] = rec;
+
+  btn.addEventListener("click", function () {
+    if (rec.state === "tucked") { rec.state = "cozy"; win.classList.remove("tucked"); focusBurrow(id); }
+    else if (win.classList.contains("focused")) { rec.state = "tucked"; win.classList.add("tucked"); focusBurrow(id); }
+    else focusBurrow(id);
+  });
+  tuck.addEventListener("click", function (e) {
+    e.stopPropagation(); rec.state = "tucked"; win.classList.add("tucked"); focusBurrow(id);
+  });
+  stretch.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (rec.state === "stretched") {
+      Object.assign(win.style, rec.saved); rec.state = "cozy";
+    } else {
+      rec.saved = { left: win.style.left, top: win.style.top, width: win.style.width, height: win.style.height };
+      win.style.left = "10px"; win.style.top = "10px";
+      win.style.width = (window.innerWidth - 20) + "px";
+      win.style.height = (window.innerHeight - 92) + "px";
+      rec.state = "stretched";
+    }
+    focusBurrow(id);
+  });
+  close.addEventListener("click", function (e) {
+    e.stopPropagation(); win.remove(); btn.remove(); delete openBurrows[id];
+    var rest = Object.keys(openBurrows);
+    if (rest.length) focusBurrow(rest[rest.length - 1]);
+  });
+  win.addEventListener("pointerdown", function () { focusBurrow(id); });
+  makeDraggable(win, bar);
+  makeResizable(win, grip);
+  focusBurrow(id);
+  var focusMe = win.querySelector(".term-input, .notes-area");
+  if (focusMe) focusMe.focus();
+}
+function makeDraggable(win, bar) {
+  bar.addEventListener("pointerdown", function (e) {
+    if (e.target.closest(".winbtn")) return;
+    var dx = e.clientX - win.offsetLeft, dy = e.clientY - win.offsetTop;
+    bar.setPointerCapture(e.pointerId);
+    function move(ev) {
+      var x = Math.min(Math.max(ev.clientX - dx, -win.offsetWidth + 96), window.innerWidth - 96);
+      var y = Math.min(Math.max(ev.clientY - dy, 0), window.innerHeight - 110);
+      win.style.left = x + "px"; win.style.top = y + "px";
+    }
+    function up() {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", up);
+    }
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
+  });
+}
+function makeResizable(win, grip) {
+  grip.addEventListener("pointerdown", function (e) {
+    e.stopPropagation();
+    var sx = e.clientX, sy = e.clientY, sw = win.offsetWidth, sh = win.offsetHeight;
+    grip.setPointerCapture(e.pointerId);
+    function move(ev) {
+      win.style.width = Math.max(280, sw + ev.clientX - sx) + "px";
+      win.style.height = Math.max(180, sh + ev.clientY - sy) + "px";
+    }
+    function up() {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+    }
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+  });
+}
+
+/* ---------- App bodies ---------- */
+function buildBody(id, body) {
+  if (id === "terminal") buildTerminal(body);
+  else if (id === "about") {
+    body.innerHTML =
+      '<div class="about-paw">\uD83D\uDC3E</div>' +
+      "<p><strong>PawOS</strong> is an original desktop from <strong>Antler &amp; Paw Labs</strong>. " +
+      "No Linux, no BSD, no borrowed stack - just paws, antlers and dens.</p>" +
+      "<p>This pilot runs in the browser and mirrors the PawLang spec in <code>de/*.paw</code>: " +
+      "the Den, burrows, the Trail, the Paw Menu, PawTerm and the Den Clock.</p>" +
+      '<span class="chip">DAO #875</span><span class="chip">DAO #876</span><span class="chip">passed 4/4</span>' +
+      "<p style='margin-top:10px'>Drag a title bar, tuck a burrow away, stretch it, " +
+      "or press the paw button on the Trail to open more apps.</p>";
+  } else if (id === "notes") {
+    var ta = el("textarea", "notes-area");
+    ta.placeholder = "Scratch your notes here...";
+    ta.value = "Den Notes\n- PawOS DE pilot is alive!!!!\n- Try PawTerm: help, paw, open paint\n";
+    body.appendChild(ta);
+  } else if (id === "paint") {
+    buildPaint(body);
+  }
+}
+function buildPaint(body) {
+  var wrap = el("div", "paint-wrap");
+  var tools = el("div", "paint-tools");
+  var colour = "#7a5230", stamp = true;
+  ["#7a5230", "#e56b8c", "#4a90d9", "#5da85d", "#3d2b1a"].forEach(function (c) {
+    var s = el("button", "swatch"); s.style.background = c; s.title = c;
+    s.addEventListener("click", function () { colour = c; });
+    tools.appendChild(s);
+  });
+  var mode = el("button", "trail-btn", "Mode: paw stamp");
+  mode.addEventListener("click", function () {
+    stamp = !stamp; mode.textContent = stamp ? "Mode: paw stamp" : "Mode: brush";
+  });
+  var clear = el("button", "trail-btn", "Clear");
+  tools.appendChild(mode); tools.appendChild(clear);
+  var cv = el("canvas", "paint-canvas");
+  wrap.appendChild(tools); wrap.appendChild(cv); body.appendChild(wrap);
+  requestAnimationFrame(function () {
+    cv.width = cv.clientWidth; cv.height = cv.clientHeight;
+    var ctx = cv.getContext("2d");
+    ctx.fillStyle = "#fffdf4"; ctx.fillRect(0, 0, cv.width, cv.height);
+    clear.addEventListener("click", function () {
+      ctx.fillStyle = "#fffdf4"; ctx.fillRect(0, 0, cv.width, cv.height);
+    });
+    var drawing = false, last = null;
+    function pos(e) { var r = cv.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height }; }
+    cv.addEventListener("pointerdown", function (e) {
+      var p = pos(e);
+      if (stamp) drawPaw(ctx, p.x, p.y, 20, Math.random() * 0.8 - 0.4, colour);
+      else { drawing = true; last = p; }
+      cv.setPointerCapture(e.pointerId);
+    });
+    cv.addEventListener("pointermove", function (e) {
+      if (!drawing) return;
+      var p = pos(e);
+      ctx.strokeStyle = colour; ctx.lineWidth = 6; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      last = p;
+    });
+    cv.addEventListener("pointerup", function () { drawing = false; });
+  });
+}
+
+/* ---------- PawTerm ---------- */
+function buildTerminal(body) {
+  body.classList.add("term-body");
+  var out = el("div", "term-out");
+  var line = el("div", "term-line");
+  line.appendChild(el("span", "term-prompt", "paw@den ~>"));
+  var input = el("input", "term-input");
+  input.setAttribute("aria-label", "PawTerm input");
+  input.autocomplete = "off"; input.spellcheck = false;
+  line.appendChild(input);
+  body.appendChild(out); body.appendChild(line);
+  var history = [], hAt = 0;
+  function print(t) { out.textContent += t + "\n"; body.scrollTop = body.scrollHeight; }
+  print("PawTerm - PawOS pilot terminal");
+  print("Type 'help' to see what a paw can do here.");
+  body.addEventListener("click", function () { input.focus(); });
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!history.length) return;
+      hAt = e.key === "ArrowUp" ? Math.max(0, hAt - 1) : Math.min(history.length, hAt + 1);
+      input.value = history[hAt] || "";
+      return;
+    }
+    if (e.key !== "Enter") return;
+    var raw = input.value; input.value = "";
+    print("paw@den ~> " + raw);
+    if (raw.trim()) { history.push(raw); hAt = history.length; }
+    var parts = raw.trim().split(/\s+/).filter(Boolean);
+    var cmd = (parts[0] || "").toLowerCase(), args = parts.slice(1);
+    if (!cmd) return;
+    else if (cmd === "help") print("help  about  paw  clock  date  echo <text>\nopen <terminal|about|notes|paint>  den  clear");
+    else if (cmd === "about") print("PawOS: original Antler & Paw desktop. No Linux, no BSD.");
+    else if (cmd === "paw") print("  _  _     _  _\n ( \\/ )   ( \\/ )\n  \\  /  _  \\  /\n   \\/  ( )  \\/\n        \\_/\n   paw print, hand typed");
+    else if (cmd === "clock") print(new Date().toLocaleTimeString("en-GB"));
+    else if (cmd === "date") print(new Date().toISOString().slice(0, 10));
+    else if (cmd === "echo") print(args.join(" "));
+    else if (cmd === "den") print("You are in the Den. Burrows open: " + Object.keys(openBurrows).length);
+    else if (cmd === "clear") out.textContent = "";
+    else if (cmd === "open") {
+      var target = (args[0] || "").toLowerCase();
+      if (APPS[target]) { print("Opening " + APPS[target].title + "..."); openApp(target); }
+      else print("No such burrow: " + (target || "(nothing)") + " - try terminal, about, notes, paint");
+    }
+    else print("Unknown paw trick: " + cmd + " - try 'help'");
+  });
+}
+
+/* ---------- Paw Menu, icons, clock ---------- */
+function buildMenuAndIcons() {
+  var menu = document.getElementById("paw-menu");
+  menu.appendChild(el("h2", null, "\uD83D\uDC3E Paw Menu"));
+  menu.appendChild(el("div", "sub", "Pick a burrow to open in the Den."));
+  var icons = document.getElementById("icons");
+  Object.keys(APPS).forEach(function (id) {
+    var app = APPS[id];
+    var item = el("button", "menu-item", app.mark + "  " + app.title);
+    item.addEventListener("click", function () { openApp(id); menu.classList.remove("open"); });
+    menu.appendChild(item);
+    var icon = el("div", "icon");
+    icon.appendChild(el("span", "glyph", app.mark));
+    icon.appendChild(el("span", "label", app.title));
+    icon.title = "Double click to open " + app.title;
+    icon.addEventListener("dblclick", function () { openApp(id); });
+    icon.addEventListener("click", function () { if (window.innerWidth < 700) openApp(id); });
+    icons.appendChild(icon);
+  });
+  menu.appendChild(el("div", "foot", "PawOS pilot - Antler & Paw Labs"));
+  document.getElementById("paw-btn").addEventListener("click", function (e) {
+    e.stopPropagation(); menu.classList.toggle("open");
+  });
+  document.addEventListener("click", function (e) {
+    if (!menu.contains(e.target)) menu.classList.remove("open");
+  });
+}
+function tickClock() {
+  var now = new Date();
+  document.querySelector("#clock .time").textContent = now.toLocaleTimeString("en-GB");
+  document.querySelector("#clock .date").textContent =
+    now.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" });
+}
+
+/* ---------- Wake the Den ---------- */
+paintMeadow();
+window.addEventListener("resize", paintMeadow);
+buildMenuAndIcons();
+tickClock();
+setInterval(tickClock, 1000);
+openApp("terminal");
+openApp("about");
+focusBurrow("terminal");
+</script>
+</body>
+</html>

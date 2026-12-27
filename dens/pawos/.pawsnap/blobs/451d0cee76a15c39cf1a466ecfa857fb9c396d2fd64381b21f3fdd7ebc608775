@@ -1,0 +1,28 @@
+// PawOS syscall table specification (PawLang)
+// Original numbering and names - deliberately not the Linux or BSD ABI.
+// Numbers are stable once published; new calls append, never renumber.
+
+paw module syscalls
+
+paw enum Syscall =
+    PawYield    = 0   // give up the rest of this tick
+  | PawWrite    = 1   // write text to the console, returns chars written
+  | PawTicks    = 2   // ticks since boot
+  | PawSleep    = 3   // sleep N ticks
+  | PawAlloc    = 4   // allocate one frame, returns base or -1
+  | PawFree     = 5   // free one frame, returns 1 ok / 0 refused
+  | PawExit     = 6   // finish current task
+
+paw type Result = {
+  ok : bool,
+  value : i64,
+  error : text        // empty when ok
+}
+
+paw fn install() -> unit
+paw fn table() -> list<{ number : u32, name : text }>
+paw fn dispatch(number : u32, args : list<i64>, caller : scheduler.Task) -> Result
+
+paw invariant dispatch of an unknown number returns ok=false, never panics
+paw invariant PawWrite truncates at the console width instead of overflowing
+paw invariant PawAlloc returns -1 (not a panic) when memory is exhausted

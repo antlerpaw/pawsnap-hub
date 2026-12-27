@@ -1,0 +1,39 @@
+// PawOS physical memory map and frame allocator specification (PawLang)
+// Original design: a flat list of named regions plus a bitmap of
+// 4 KiB frames. No paging tables yet - that is a later DAO proposal.
+
+paw module memory
+
+paw const FRAME_SIZE : u32 = 4096
+
+paw enum RegionKind = Usable | KernelImage | Framebuffer | Reserved
+
+paw type Region = {
+  name : text,
+  base : u64,
+  size : u64,
+  kind : RegionKind
+}
+
+// Pilot memory map: 16 MiB total, kernel image low, framebuffer high.
+paw fn default_map() -> list<Region> {
+  return [
+    { name: "kernel-image", base: 0x00000000, size: 0x00100000, kind: KernelImage },
+    { name: "usable-ram",   base: 0x00100000, size: 0x00E00000, kind: Usable },
+    { name: "framebuffer",  base: 0x00F00000, size: 0x00080000, kind: Framebuffer },
+    { name: "firmware",     base: 0x00F80000, size: 0x00080000, kind: Reserved }
+  ]
+}
+
+paw fn init(regions : list<Region>) -> unit
+paw fn alloc_frame() -> option<u64>   // physical base, none when exhausted
+paw fn free_frame(base : u64) -> bool // false on double free / bad base
+paw fn frames_total() -> u32          // frames inside Usable regions only
+paw fn frames_free() -> u32
+paw fn frames_used() -> u32
+
+paw invariant frames_free() + frames_used() == frames_total()
+paw invariant alloc_frame never returns a frame inside a non-Usable region
+paw invariant a freed frame can be allocated again
+paw panics when regions overlap
+paw panics when a region size is not a multiple of FRAME_SIZE

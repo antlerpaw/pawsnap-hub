@@ -1,0 +1,39 @@
+// PawOS DE - the Trail (taskbar), Paw Menu and Den Clock.
+// The Trail runs along the bottom of the Den like a path through
+// the meadow: paw button first, then one button per open burrow,
+// then the clock at the far end.
+
+paw module pawos.de.taskbar
+
+trail Trail {
+    height: 56
+    paw_button: PawButton      // opens the Paw Menu
+    buttons: List<TrailButton> // one per burrow, focused one is filled
+    clock: DenClock
+
+    fn add_button(b: Burrow)    { buttons.push(TrailButton.for(b)) }
+    fn remove_button(id: Text)  { buttons.retain(|t| t.burrow_id != id) }
+    fn redraw_clock()           { clock.paint() }
+}
+
+menu PawMenu {
+    // Rises from the paw button. Lists every built in app plus
+    // a footer line. Picking an app opens or focuses its burrow
+    // and closes the menu. Clicking the meadow also closes it.
+    entries: [PawTerm, Notes, PawPaint, About]
+    footer: "PawOS pilot - Antler & Paw Labs"
+
+    fn toggle() { visible = !visible }
+    fn pick(app: App) {
+        den.burrows.open_or_focus(app)
+        visible = false
+    }
+}
+
+clock DenClock {
+    // HH:MM:SS plus a short date, refreshed every second.
+    fn paint() {
+        text = now().format("HH:MM:SS")
+        sub  = now().format("ddd DD MMM")
+    }
+}

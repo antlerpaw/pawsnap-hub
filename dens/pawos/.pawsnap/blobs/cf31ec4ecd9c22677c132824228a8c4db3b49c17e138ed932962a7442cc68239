@@ -1,0 +1,44 @@
+// Paw Shell command table spec - Antler & Paw Labs.
+// The dispatch table is data, not a pile of host programs. Adding a
+// builtin means adding one row here, one handler in the shell, one
+// help line and one test. Command ids are stable for the kernel
+// service protocol, so never renumber a shipped id.
+
+fn command_count() -> int {
+    return 13;
+}
+
+fn command_name(id: int) -> string {
+    let names: string[] = [
+        "help", "ver", "dir", "cd", "pwd", "echo", "pawlang",
+        "de", "kernel", "clear", "date", "history", "exit"
+    ];
+    if (id < 0) { return ""; }
+    if (id >= len(names)) { return ""; }
+    return names[id];
+}
+
+fn command_id(name: string) -> int {
+    let i: int = 0;
+    while (i < command_count()) {
+        if (command_name(i) == name) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn status_unknown_command() -> int {
+    return 127;
+}
+
+fn main() -> int {
+    let i: int = 0;
+    while (i < command_count()) {
+        print(int_to_str(i) + " " + command_name(i));
+        i = i + 1;
+    }
+    print("pawlang id: " + int_to_str(command_id("pawlang")));
+    print("unknown id: " + int_to_str(command_id("nope")));
+    print("unknown status: " + int_to_str(status_unknown_command()));
+    return 0;
+}

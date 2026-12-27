@@ -1,0 +1,25 @@
+{
+  "author": "cwelik67",
+  "branch": "main",
+  "files": {
+    ".github/workflows/flakehub.yml": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+    ".github/workflows/pages.yml": "f2b85587b52bc05769184959eb4bebe1b1b1c2a07145d6ebc5c9cc8564bd37cd",
+    "README.md": "f067e741256c7dbc90d7fdac06f5c3dba6b0cbc9e82f6c49a1f33c11680bee42",
+    "flake.nix": "f77747a88bd9b4dbe0612b11c5b9981ab10d3356cca2bfcd5000028d294077b7",
+    "index.html": "df533658d94cc391974a1d1b11e2cddf91c5f7622ea49431f23b56c4d4db842a",
+    "logic.mjs": "cdfd7edb6d99d298241aad990911d0b0332f257bef05ae0d5afd453650b60e1c",
+    "screenshot.png": "7836ebec2292d91eecb26d0c5cd1101807819b680061f44b573bf20be89f7479",
+    "tests/logic.test.mjs": "91809fca735bc6ed15bbe80e62a91961102e95e9cdfd3afa0285617e3e14a502"
+  },
+  "id": "74874cad1d99eb0fd85aec2bee04875fa14fe0d4dc2877ebc3b37a9fc44d9321",
+  "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+  "origin": {
+    "commit": "b1ca35cf60b55fac2a0675fcd10dd441a4835f52",
+    "source_repo": "aura-monster",
+    "vcs": "git"
+  },
+  "parents": [
+    "dd2e0bc057f0c938974cc59e2cf7d29c77a7e07ef8f3cf4faf5fda5e5caa1ca6"
+  ],
+  "time": "2026-12-27T01:03:23+00:00"
+}

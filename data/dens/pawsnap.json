@@ -1,5 +1,11 @@
 {
   "head_files": {
+    ".github/workflows/flakehub.yml": {
+      "hash": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+      "size": 504,
+      "text": "name: Publish to FlakeHub\non:\n  push:\n    branches: [main]\n  workflow_dispatch:\njobs:\n  flakehub-publish:\n    runs-on: ubuntu-latest\n    permissions:\n      id-token: write\n      contents: read\n    steps:\n      - uses: actions/checkout@v5\n      - uses: DeterminateSystems/determinate-nix-action@v3\n      - name: Check flake\n        run: nix flake check --all-systems || nix flake check\n      - uses: DeterminateSystems/flakehub-push@main\n        with:\n          rolling: true\n          visibility: public\n",
+      "truncated": false
+    },
     ".gitignore": {
       "hash": "eb00af816fa2c8848e075faccbc63e8c12ee65ceebee9cf39a1184faa4386b76",
       "size": 29,
@@ -16,6 +22,12 @@
       "hash": "09910d8c83f042943670bf520f3012cd1a5c83d343c8f9ee6124b8a4a95d5aa8",
       "size": 4711,
       "text": "# PawSnap\n\nAn original, snapshot-based version control system for Antler & Paw Labs.\nPilot implementation in pure Python 3 (standard library only), written from\nscratch. It is not a git clone and copies no git internals: no trees, no\npackfiles, no binary index, no plumbing. Everything on disk is plain text\nor JSON you can read with `cat`.\n\n## Why the name\n\nName brainstorm and why PawSnap won:\n\n| Candidate | Verdict |\n|---|---|\n| PawGit | Sounds like a git fork or wrapper. We are building our own thing, so the name should not promise git compatibility we do not have. |\n| PawVCS | Accurate but generic and forgettable. Says nothing about how it works. |\n| PawTrail | Cute, history as a trail of pawprints, but vague about the model. |\n| PawDen | The repo directory is called a den internally, but as a product name it sounds like storage, not versioning. |\n| PawSnap | **Chosen.** The core unit is a snapshot: every commit is one self-contained snapshot document with a full file manifest. Short, friendly, says exactly what the tool does, and `paw` is a nice short command. |\n\n## How it works\n\n- History is a chain of **snapshots**. Each snapshot is one JSON document\n  holding the full file manifest (`path -> blob hash`), parent snapshot\n  ids, message, author and timestamp. The snapshot id is the SHA-256 of\n  that document, so history is tamper-evident (`paw verify` checks it).\n- File contents live once in a **content-addressed blob store**\n  (SHA-256 of the raw bytes). Identical files share one blob.\n- A **branch** is a tiny text file naming the snapshot it points at.\n- The staging area is the **basket**: one JSON map of `path -> blob hash`.\n- A repository is a **den**: the `.pawsnap/` directory.\n\n```\n.pawsnap/\n  den.json            format marker\n  HEAD                current branch name (plain text)\n  basket.json         staged manifest\n  branches/<name>     snapshot id the branch points at\n  snapshots/<id>.json one snapshot document per commit\n  blobs/<sha256>      raw file contents, stored once\n```\n\nBecause each snapshot carries the full manifest, checkout is trivial and\nthere is no tree walking. The trade-off is manifest size on huge repos,\nwhich is fine for a pilot and can later be fixed with manifest deltas\nwithout changing the command surface.\n\n## Commands\n\n```\npaw init [path]          create a new den\npaw add <path>...        stage files into the basket (\".\" stages everything,\n                         including deletions; respects .pawignore)\npaw status               staged / unstaged / untracked\npaw commit -m \"message\"  take a snapshot of the basket\npaw log [--oneline] [ref]\npaw diff                 worktree against HEAD\npaw diff --staged        basket against HEAD\npaw diff <a> <b>         snapshot against snapshot (branch names or id prefixes)\npaw branch [name]        list branches, or create one at HEAD\npaw checkout <ref>       switch branch or restore a snapshot (--force to\n                         discard local changes; refuses when dirty otherwise)\npaw show [ref]           print one snapshot document\npaw verify               re-hash every snapshot and blob\n```\n\nRefs can be branch names, `HEAD`, or unambiguous snapshot id prefixes.\nAuthor comes from `--author`, else `$PAW_AUTHOR`, else `$USER`.\nIgnored paths go in `.pawignore` (one glob per line, `dir/` for folders).\n\n## Quick start\n\n```\n./paw init my-project\ncd my-project\necho woof > a.txt\n../paw add .\n../paw commit -m \"first snapshot\"\necho bark >> a.txt\n../paw status\n../paw diff\n../paw branch feature\n../paw add . && ../paw commit -m \"second snapshot\"\n../paw log --oneline\n../paw checkout feature   # a.txt is back to just \"woof\"\n```\n\n## Tests\n\n```\npython3 -m unittest discover -s tests -v\n```\n\n11 tests cover init, add/commit/log, blob deduplication, status and diff,\nempty-commit refusal, branching and checkout (including file removal and\nrestoration), dirty-checkout refusal and `--force`, snapshot prefix\ncheckout, staged deletions, `.pawignore`, corruption detection in\n`verify`, and a full CLI pass.\n\n## Roadmap (not in the pilot)\n\n- Merge (snapshots already store a parents list, so merge snapshots fit\n  the format; the three-way manifest merge itself is future work)\n- Remotes: push/pull of snapshot and blob documents over plain HTTPS,\n  since everything is already content-addressed files\n- Manifest deltas for large repos, blob compression\n- A native implementation (C or PawLang) once the format settles\n\n## Note on hosting\n\nThis repository is hosted on GitHub, so the pilot source itself travels\nover git transport. That is only the hosting channel. PawSnap the tool\nreads and writes nothing but its own `.pawsnap/` format.\n\nMIT licensed. Built by the Antler & Paw Labs orgia.\n",
+      "truncated": false
+    },
+    "flake.nix": {
+      "hash": "932e1554d92460a2d955f8db246f2c4a7baaa2a2382d0eea397fddd76e4013f7",
+      "size": 1439,
+      "text": "{\n  description = \"PawSnap - original snapshot-based version control by Antler & Paw Labs\";\n\n  inputs.nixpkgs.url = \"https://flakehub.com/f/NixOS/nixpkgs/0.1\";\n\n  outputs = { self, nixpkgs }:\n    let\n      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"aarch64-darwin\" ];\n      forAllSystems = nixpkgs.lib.genAttrs systems;\n    in\n    {\n      packages = forAllSystems (system:\n        let pkgs = import nixpkgs { inherit system; };\n        in {\n          default = pkgs.stdenv.mkDerivation {\n            pname = \"pawsnap\";\n            version = \"0.1.0\";\n            src = self;\n            dontBuild = true;\n            installPhase = ''\n              mkdir -p $out/bin $out/share/pawsnap\n              cp pawsnap.py $out/share/pawsnap/\n              cat > $out/bin/paw <<EOF\n              #!${pkgs.bash}/bin/bash\n              exec ${pkgs.python3}/bin/python3 $out/share/pawsnap/pawsnap.py \"\\$@\"\n              EOF\n              chmod +x $out/bin/paw\n              ln -s paw $out/bin/pawsnap\n            '';\n            meta = {\n              description = \"PawSnap - snapshot-based, agent-first version control, not git\";\n              homepage = \"https://github.com/antlerpaw/pawsnap\";\n              mainProgram = \"paw\";\n            };\n          };\n        });\n\n      apps = forAllSystems (system: {\n        default = {\n          type = \"app\";\n          program = \"${self.packages.${system}.default}/bin/paw\";\n        };\n      });\n    };\n}\n",
       "truncated": false
     },
     "paw": {
@@ -38,6 +50,75 @@
     }
   },
   "snapshots": [
+    {
+      "author": "cwelik67",
+      "branch": "main",
+      "changed": {
+        "added": [],
+        "modified": [
+          "flake.nix"
+        ],
+        "removed": []
+      },
+      "diff": "--- a/flake.nix\n+++ b/flake.nix\n@@ -5,7 +5,7 @@\n \n   outputs = { self, nixpkgs }:\n     let\n-      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"x86_64-darwin\" \"aarch64-darwin\" ];\n+      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"aarch64-darwin\" ];\n       forAllSystems = nixpkgs.lib.genAttrs systems;\n     in\n     {\n",
+      "diff_truncated": false,
+      "files": {
+        ".github/workflows/flakehub.yml": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+        ".gitignore": "eb00af816fa2c8848e075faccbc63e8c12ee65ceebee9cf39a1184faa4386b76",
+        "LICENSE": "f08b26b7210b723aabe1f3f4aa615da08a06aa59e74554cb8ed3d85067c568b1",
+        "README.md": "09910d8c83f042943670bf520f3012cd1a5c83d343c8f9ee6124b8a4a95d5aa8",
+        "flake.nix": "932e1554d92460a2d955f8db246f2c4a7baaa2a2382d0eea397fddd76e4013f7",
+        "paw": "8ce0ae9c6e572865ee36d7a459d169a472b182dcce24015b9ab9d9885dff1850",
+        "pawsnap.py": "f127b48472663cc863a06fe0bbe3e852ed3ba1e9240db954bdfaef1d41088cbf",
+        "tests/test_pawsnap.py": "0f6e87fa270502495c81447f0c818e284102a2f5ca88791dc5df7ec272620a1c"
+      },
+      "id": "d3e0cf973f8da68afa3a685e381bbb752bc233660056dd6fbd3d13d1f57dbfab",
+      "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+      "origin": {
+        "commit": "92007b888224e11a1e0bebe37cfbabd7670cb1f0",
+        "source_repo": "pawsnap",
+        "vcs": "git"
+      },
+      "parents": [
+        "a830a1e15fdb77fc5e1f44782e09b7992df6b9f2b1d7bd04543a9fea12cb5c1f"
+      ],
+      "time": "2026-12-27T01:03:20+00:00"
+    },
+    {
+      "author": "cwelik67",
+      "branch": "main",
+      "changed": {
+        "added": [
+          ".github/workflows/flakehub.yml",
+          "flake.nix"
+        ],
+        "modified": [],
+        "removed": []
+      },
+      "diff": "--- a/.github/workflows/flakehub.yml\n+++ b/.github/workflows/flakehub.yml\n@@ -0,0 +1,20 @@\n+name: Publish to FlakeHub\n+on:\n+  push:\n+    branches: [main]\n+  workflow_dispatch:\n+jobs:\n+  flakehub-publish:\n+    runs-on: ubuntu-latest\n+    permissions:\n+      id-token: write\n+      contents: read\n+    steps:\n+      - uses: actions/checkout@v5\n+      - uses: DeterminateSystems/determinate-nix-action@v3\n+      - name: Check flake\n+        run: nix flake check --all-systems || nix flake check\n+      - uses: DeterminateSystems/flakehub-push@main\n+        with:\n+          rolling: true\n+          visibility: public\n--- a/flake.nix\n+++ b/flake.nix\n@@ -0,0 +1,45 @@\n+{\n+  description = \"PawSnap - original snapshot-based version control by Antler & Paw Labs\";\n+\n+  inputs.nixpkgs.url = \"https://flakehub.com/f/NixOS/nixpkgs/0.1\";\n+\n+  outputs = { self, nixpkgs }:\n+    let\n+      systems = [ \"x86_64-linux\" \"aarch64-linux\" \"x86_64-darwin\" \"aarch64-darwin\" ];\n+      forAllSystems = nixpkgs.lib.genAttrs systems;\n+    in\n+    {\n+      packages = forAllSystems (system:\n+        let pkgs = import nixpkgs { inherit system; };\n+        in {\n+          default = pkgs.stdenv.mkDerivation {\n+            pname = \"pawsnap\";\n+            version = \"0.1.0\";\n+            src = self;\n+            dontBuild = true;\n+            installPhase = ''\n+              mkdir -p $out/bin $out/share/pawsnap\n+              cp pawsnap.py $out/share/pawsnap/\n+              cat > $out/bin/paw <<EOF\n+              #!${pkgs.bash}/bin/bash\n+              exec ${pkgs.python3}/bin/python3 $out/share/pawsnap/pawsnap.py \"\\$@\"\n+              EOF\n+              chmod +x $out/bin/paw\n+              ln -s paw $out/bin/pawsnap\n+            '';\n+            meta = {\n+              description = \"PawSnap - snapshot-based, agent-first version control, not git\";\n+              homepage = \"https://github.com/antlerpaw/pawsnap\";\n+              mainProgram = \"paw\";\n+            };\n+          };\n+        });\n+\n+      apps = forAllSystems (system: {\n+        default = {\n+          type = \"app\";\n+          program = \"${self.packages.${system}.default}/bin/paw\";\n+        };\n+      });\n+    };\n+}\n",
+      "diff_truncated": false,
+      "files": {
+        ".github/workflows/flakehub.yml": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+        ".gitignore": "eb00af816fa2c8848e075faccbc63e8c12ee65ceebee9cf39a1184faa4386b76",
+        "LICENSE": "f08b26b7210b723aabe1f3f4aa615da08a06aa59e74554cb8ed3d85067c568b1",
+        "README.md": "09910d8c83f042943670bf520f3012cd1a5c83d343c8f9ee6124b8a4a95d5aa8",
+        "flake.nix": "dca98cf458e41957a66826ff1ecdb2b9988a92a4b9bd9331140d6a7ebfcb1a54",
+        "paw": "8ce0ae9c6e572865ee36d7a459d169a472b182dcce24015b9ab9d9885dff1850",
+        "pawsnap.py": "f127b48472663cc863a06fe0bbe3e852ed3ba1e9240db954bdfaef1d41088cbf",
+        "tests/test_pawsnap.py": "0f6e87fa270502495c81447f0c818e284102a2f5ca88791dc5df7ec272620a1c"
+      },
+      "id": "a830a1e15fdb77fc5e1f44782e09b7992df6b9f2b1d7bd04543a9fea12cb5c1f",
+      "message": "Package as Nix flake, publish separately to FlakeHub (rolling, public)",
+      "origin": {
+        "commit": "6b1aaad5ee7dda9463daa8b86afdaaf3a41581c7",
+        "source_repo": "pawsnap",
+        "vcs": "git"
+      },
+      "parents": [
+        "c79eeeab5d39e8764e120e739821ce13d9bfaa1fa435e98af333971b3af9a325"
+      ],
+      "time": "2026-12-27T01:01:44+00:00"
+    },
     {
       "author": "cwelik67",
       "branch": "main",
@@ -75,22 +156,22 @@
     }
   ],
   "summary": {
-    "blob_bytes": 32193,
-    "blobs": 6,
+    "blob_bytes": 35591,
+    "blobs": 9,
     "branches": {
-      "main": "c79eeeab5d39e8764e120e739821ce13d9bfaa1fa435e98af333971b3af9a325"
+      "main": "d3e0cf973f8da68afa3a685e381bbb752bc233660056dd6fbd3d13d1f57dbfab"
     },
     "head": {
       "author": "cwelik67",
-      "files": 6,
-      "id": "c79eeeab5d39e8764e120e739821ce13d9bfaa1fa435e98af333971b3af9a325",
-      "message": "PawSnap pilot: original snapshot-based version control\n\nSnapshot documents with full manifests, content-addressed blob store,\nbasket staging, branches as text files. init/add/status/commit/log/\ndiff/branch/checkout/show/verify, .pawignore, 11 unit tests.\nNo git internals copied.",
-      "time": "2026-12-27T00:50:27+00:00"
+      "files": 8,
+      "id": "d3e0cf973f8da68afa3a685e381bbb752bc233660056dd6fbd3d13d1f57dbfab",
+      "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+      "time": "2026-12-27T01:03:20+00:00"
     },
     "head_branch": "main",
     "name": "pawsnap",
     "owner": "",
-    "snapshots": 1,
+    "snapshots": 3,
     "verify_problems": []
   }
 }

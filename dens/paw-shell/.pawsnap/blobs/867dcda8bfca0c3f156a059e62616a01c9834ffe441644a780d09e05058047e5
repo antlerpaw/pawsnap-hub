@@ -1,0 +1,19 @@
+// PawLang spec pieces for Paw Shell - developed by Antler & Paw Labs.
+// Staged parity target: these declarations mirror the shell core
+// that runs today as original C. They are not a fake runtime;
+// pawc compiles real PawLang, and the REPL evaluator in
+// src/pawlang_repl.c covers the interactive subset honestly.
+
+fn prompt() -> string {
+    return "paw> ";
+}
+
+fn repl_prompt() -> string {
+    return "pawlang> ";
+}
+
+fn main() -> int {
+    say("paw shell, developed by Antler & Paw Labs");
+    print(prompt());
+    return 0;
+}

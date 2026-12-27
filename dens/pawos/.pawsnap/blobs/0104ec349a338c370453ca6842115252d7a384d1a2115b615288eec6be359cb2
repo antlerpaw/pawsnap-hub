@@ -1,0 +1,31 @@
+// Paw Shell to desktop service bridge spec - Antler & Paw Labs.
+// `de status`, `de start` and `de stop` talk to the PawOS desktop
+// service. The shell owns no windows itself: starting the desktop is
+// a service request, and the shell keeps running inside it as a
+// window once the native desktop is up. The pilot tracks the same
+// stopped and running states without claiming a real GUI.
+
+fn de_stopped() -> int {
+    return 0;
+}
+
+fn de_running() -> int {
+    return 1;
+}
+
+fn de_state_name(state: int) -> string {
+    if (state == de_running()) { return "running"; }
+    return "stopped";
+}
+
+fn de_theme() -> string {
+    return "paw";
+}
+
+fn main() -> int {
+    print("desktop service: " + de_state_name(de_stopped()));
+    print("desktop service: " + de_state_name(de_running()));
+    print("theme: " + de_theme());
+    print("de status | de start | de stop");
+    return 0;
+}

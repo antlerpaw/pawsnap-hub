@@ -1,0 +1,25 @@
+{
+  "author": "cwelik67",
+  "branch": "main",
+  "files": {
+    ".github/workflows/flakehub.yml": "a8675a4acb8ec2f0943d61ba2e172943b914d31502e8c60e1bcb2db891c57dfa",
+    ".gitignore": "f7d5fcb2951e37f9919f8057986e17f3c5c0bfcd0d3a02ff7b9710331aac45e1",
+    "LICENSE": "f08b26b7210b723aabe1f3f4aa615da08a06aa59e74554cb8ed3d85067c568b1",
+    "Makefile": "ad7f2385cbe7b6ca8c6b46936a8d731ba4c191973e31cf9021653905ee8e83c9",
+    "README.md": "185b4c4d40b4702a77e97ba78f8783bd4ff0c7473636e39bda6dace4b5f84465",
+    "flake.nix": "0c29e0fb05abdd5093c0a875f9a704574c009e460c7f02d98ece70fe7156a3d0",
+    "src/pawnu.c": "2c2788d7dda52cc98fb760f0d9c06b46cf51a00b72d75eb9921238a4003d980b",
+    "tests/run.sh": "a7d7ad552af6f718a2b9b938bea0dc63b634acdfb5ec5520a93616b4deb23b92"
+  },
+  "id": "4d2ad25677b79702b6f5100402592e776f63aa9a8da142f6c42c5d24b33a7dc8",
+  "message": "Drop x86_64-darwin, nixpkgs 26.11 removed it",
+  "origin": {
+    "commit": "7f3e253cbaa674797dfb6a535daab7ba2e00ff78",
+    "source_repo": "pawnu",
+    "vcs": "git"
+  },
+  "parents": [
+    "5b379c806f655eb30c210f0c9964ec2126a7dcb72714b1d17f41c0c0101fa184"
+  ],
+  "time": "2026-12-27T01:03:18+00:00"
+}

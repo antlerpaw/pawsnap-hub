@@ -1,0 +1,39 @@
+// Paw Shell to PawLang bridge spec - Antler & Paw Labs.
+// `pawlang` enters the REPL at the pawlang> prompt, `pawlang eval`
+// evaluates one expression, `pawlang file.paw` hands a paw-volume file
+// to the PawLang runtime service. The pilot evaluates a small subset
+// itself and says so; native PawOS calls the self-hosted pawc runtime,
+// never a host interpreter borrowed as a fake.
+
+fn bridge_prompt() -> string {
+    return "pawlang> ";
+}
+
+fn subcommand_count() -> int {
+    return 4;
+}
+
+fn subcommand_name(id: int) -> string {
+    let names: string[] = ["repl", "eval", "ver", "help"];
+    if (id < 0) { return ""; }
+    if (id >= len(names)) { return ""; }
+    return names[id];
+}
+
+fn is_paw_file(name: string) -> bool {
+    if (len(name) < 5) { return false; }
+    return substr(name, len(name) - 4, 4) == ".paw";
+}
+
+fn main() -> int {
+    say("pawlang bridge, developed by Antler & Paw Labs");
+    let i: int = 0;
+    while (i < subcommand_count()) {
+        print("pawlang " + subcommand_name(i));
+        i = i + 1;
+    }
+    if (is_paw_file("hello.paw")) { print("hello.paw routes to the runtime"); }
+    print(bridge_prompt() + "6 * 7");
+    print(42);
+    return 0;
+}

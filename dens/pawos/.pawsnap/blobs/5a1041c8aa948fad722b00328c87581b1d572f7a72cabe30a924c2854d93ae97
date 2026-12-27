@@ -1,0 +1,43 @@
+// PawOS boot-to-shell handoff spec - Antler & Paw Labs.
+// DAO #875 and #876: fully original PawOS, no Linux, BSD or GNU core.
+// The kernel starts the shell as task 1 once the paw volume is mounted
+// and the pawlang and desktop services are registered. The Node pilot
+// in pawos-shell.js prints this same banner so behaviour can be tested
+// before the native kernel hands over for real.
+
+fn pawos_version() -> string {
+    return "0.1.0";
+}
+
+fn boot_banner() -> string {
+    return "PawOS " + pawos_version() + " - Antler & Paw Labs";
+}
+
+fn boot_step(index: int) -> string {
+    let steps: string[] = [
+        "[ ok ] pawkernel service",
+        "[ ok ] paw volume paw:/ mounted",
+        "[ ok ] pawlang runtime bridge",
+        "[ ok ] desktop service (stopped, try: de start)"
+    ];
+    if (index < 0) { return ""; }
+    if (index >= len(steps)) { return ""; }
+    return steps[index];
+}
+
+fn shell_task_id() -> int {
+    // Paw Shell is always task 1, the first user-facing task.
+    return 1;
+}
+
+fn main() -> int {
+    say(boot_banner());
+    let i: int = 0;
+    while (i < 4) {
+        print(boot_step(i));
+        i = i + 1;
+    }
+    print("shell task: " + int_to_str(shell_task_id()));
+    print("Type help for commands. Puppy on duty, woof.");
+    return 0;
+}

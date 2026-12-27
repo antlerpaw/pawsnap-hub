@@ -1,0 +1,37 @@
+// PawOS boot sequence specification (PawLang)
+// Original Antler & Paw design. No bootloader code is copied from any
+// existing operating system; the firmware handoff contract below is ours.
+
+paw module boot
+
+// What firmware (or, in the pilot, the host harness) hands the kernel.
+// Everything the kernel needs at cold start arrives in this one record,
+// so the kernel never probes hardware it was not told about.
+paw type Handoff = {
+  memory_regions : list<memory.Region>,
+  framebuffer_cols : u32,
+  framebuffer_rows : u32,
+  tick_hz : u32
+}
+
+paw fn default_handoff() -> Handoff {
+  return {
+    memory_regions: memory.default_map(),
+    framebuffer_cols: 80,
+    framebuffer_rows: 25,
+    tick_hz: 100
+  }
+}
+
+// Each phase logs one line to the console and is recorded in order.
+// A phase that detects broken state panics with its own name, so the
+// last line on screen always identifies the failing phase.
+paw fn run_phase(phase : BootPhase, body : fn() -> unit) -> unit {
+  console.write_line("[boot] " + phase.name())
+  body()
+  record(phase)
+}
+
+paw invariant phases are recorded exactly once, in declaration order
+paw panics when handoff.memory_regions is empty
+paw panics when framebuffer is smaller than 40x10
