@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""PawSnap Hub - agent-first hosting for PawSnap dens.
-
-Original Antler & Paw Labs code, Python 3 standard library only.
-A den is a directory holding a .pawsnap/ store (format v1, see the
-antlerpaw/pawsnap repository): snapshot JSON documents, a SHA-256 blob
-store, branch tip files and a HEAD file. The hub reads and writes that
-format directly, so anything pushed here can be checked out with the
-paw CLI and anything made with paw can be served here.
-
-Agent-first means: every fact the web UI shows is also plain JSON at
-/api/v1, writes are one JSON POST, there is no login wall for reads,
-and /llms.txt plus /agents.json describe the whole surface in text an
-agent can follow without scraping HTML.
-"""
+"""PawSnap Hub. Cipher: llms.txt. v1+v2 dens, compact JSON, ?q=1 short keys."""
 from __future__ import annotations
 
 import argparse
@@ -26,7 +13,7 @@ import secrets
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urlparse, parse_qs
 
 DEN = ".pawsnap"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -55,6 +42,24 @@ def snapshot_id(doc: dict) -> str:
     body = {k: v for k, v in doc.items() if k != "id"}
     return sha256_hex(canonical(body))
 
+
+def expand(doc: dict, sid: str) -> dict:
+    if "f" in doc or "m" in doc:
+        out={"id":sid,"parents":doc.get("p",[]),"branch":doc.get("b","main"),
+             "message":doc.get("m",""),"author":doc.get("a",""),
+             "time":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime(doc["t"])) if isinstance(doc.get("t"),int) else doc.get("t",""),
+             "files":doc.get("f",{})}
+        if "o" in doc:
+            o=doc["o"]; out["origin"]={"vcs":"git","commit":o[0],"source_repo":o[1]} if isinstance(o,list) else o
+        return out
+    return {**doc,"id":sid}
+
+QKEY={"name":"n","owner":"o","branches":"b","head_branch":"hb","snapshots":"s","blobs":"bl","blob_bytes":"bb","head":"h","id":"i","message":"m","author":"a","time":"t","files":"f","verify_problems":"vp","parents":"p","branch":"b","changed":"c","added":"+","removed":"-","modified":"~","diff":"d","diff_truncated":"dt","summary":"sum","head_files":"hf","hash":"#","size":"z","text":"x","truncated":"tr","binary":"bin","accounts":"acc","display":"d","role":"r","token_set":"ts","ok":"ok","problems":"vp","error":"e","dens":"dens","generated":"g","format":"fmt","origin":"o","pushed":"i","account":"acc"}
+def qcompact(obj):
+    if isinstance(obj,dict):
+        return {QKEY.get(k,k):qcompact(v) for k,v in obj.items() if v not in ([],{},None,"")}
+    if isinstance(obj,list): return [qcompact(v) for v in obj]
+    return obj
 
 def now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -108,8 +113,7 @@ def create_account(path: Path, name: str, display: str = "",
                       "created": now_iso()}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps({"accounts": accounts}, indent=2,
-                              sort_keys=True) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps({"accounts":accounts},sort_keys=True,separators=(",",":"))+"\n",encoding="utf-8")
     tmp.replace(path)
     try:
         path.chmod(0o600)
@@ -139,8 +143,7 @@ class Den:
         for sub in ("branches", "snapshots", "blobs"):
             (den.store / sub).mkdir(parents=True, exist_ok=True)
         den._write_json(den.store / "den.json",
-                        {"format": 1, "tool": "pawsnap", "created": now_iso(),
-                         "owner": owner})
+                        {"f": 2, **({"o": owner} if owner else {})})
         (den.store / "HEAD").write_text("main\n", encoding="utf-8")
         (den.store / "branches" / "main").write_text("", encoding="utf-8")
         den._write_json(den.store / "basket.json", {})
@@ -150,8 +153,7 @@ class Den:
     def _write_json(path: Path, obj) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(path.suffix + ".tmp")
-        tmp.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n",
-                       encoding="utf-8")
+        tmp.write_text(json.dumps(obj,sort_keys=True,separators=(",",":"))+"\n",encoding="utf-8")
         tmp.replace(path)
 
     def exists(self) -> bool:
@@ -187,8 +189,8 @@ class Den:
             raise HubError(f"no such snapshot: {ref}", 404)
         if len(matches) > 1:
             raise HubError(f"ambiguous snapshot prefix: {ref}", 409)
-        return json.loads((self.store / "snapshots" / f"{matches[0]}.json")
-                          .read_text(encoding="utf-8"))
+        return expand(json.loads((self.store / "snapshots" / f"{matches[0]}.json")
+                          .read_text(encoding="utf-8")), matches[0])
 
     def history(self, ref: str = "HEAD") -> list[dict]:
         out, seen = [], set()
@@ -223,17 +225,17 @@ class Den:
         for sid in self.snapshot_ids():
             snap = json.loads((self.store / "snapshots" / f"{sid}.json")
                               .read_text(encoding="utf-8"))
-            if snapshot_id(snap) != snap.get("id") or snap.get("id") != sid:
-                problems.append(f"snapshot id mismatch: {sid}")
-            for rel, h in sorted(snap.get("files", {}).items()):
+            if snapshot_id(snap) != sid:
+                problems.append(f"!snap:{sid[:8]}")
+            for rel, h in sorted(snap.get("f", snap.get("files", {})).items()):
                 blob = self.store / "blobs" / h
                 if not blob.exists():
-                    problems.append(f"missing blob {h[:12]} for {rel}")
+                    problems.append(f"!no-blob:{h[:8]}:{rel}")
                 elif sha256_hex(blob.read_bytes()) != h:
-                    problems.append(f"corrupt blob {h[:12]} for {rel}")
-            for parent in snap.get("parents", []):
+                    problems.append(f"!blob:{h[:8]}:{rel}")
+            for parent in snap.get("p", snap.get("parents", [])):
                 if parent not in self.snapshot_ids():
-                    problems.append(f"missing parent {parent[:12]} of {sid[:12]}")
+                    problems.append(f"!no-parent:{parent[:8]}")
         return problems
 
     def diff(self, a_ref: str, b_ref: str) -> str:
@@ -251,7 +253,7 @@ class Den:
                     new.decode().splitlines(keepends=True),
                     fromfile=f"a/{rel}", tofile=f"b/{rel}"))
             except UnicodeDecodeError:
-                chunks.append(f"binary file differs: {rel}\n")
+                chunks.append(f"!bin:{rel}\n")
         return "".join(chunks)
 
     def summary(self) -> dict:
@@ -267,7 +269,7 @@ class Den:
             pass
         return {
             "name": self.name,
-            "owner": meta.get("owner", ""),
+            "owner": meta.get("o", meta.get("owner", "")),
             "branches": self.branches(),
             "head_branch": self.head_branch(),
             "snapshots": len(self.snapshot_ids()),
@@ -284,15 +286,21 @@ class Den:
         """Accept one snapshot plus its blobs. Fast-forward only."""
         if not BRANCH_RE.match(branch) or ".." in branch:
             raise HubError(f"bad branch name: {branch}")
-        for field in ("parents", "message", "author", "time", "files"):
-            if field not in doc:
-                raise HubError(f"snapshot missing field: {field}")
         doc = dict(doc)
-        doc.setdefault("branch", branch)
+        if "f" in doc or "m" in doc:
+            for field in ("m", "a", "t", "f"):
+                if field not in doc: raise HubError(f"!field:{field}")
+            if branch != "main": doc.setdefault("b", branch)
+            files, parents = doc["f"], doc.get("p", [])
+        else:
+            for field in ("parents", "message", "author", "time", "files"):
+                if field not in doc: raise HubError(f"!field:{field}")
+            doc.setdefault("branch", branch)
+            files, parents = doc["files"], doc["parents"]
         sid = snapshot_id(doc)
         if doc.get("id") not in (None, sid):
-            raise HubError("snapshot id does not match its contents", 422)
-        doc["id"] = sid
+            raise HubError("!id", 422)
+        doc.pop("id", None)
         # every referenced blob must arrive or already be stored, and hash true
         incoming: dict[str, bytes] = {}
         for h, encoded in blobs_b64.items():
@@ -305,20 +313,16 @@ class Den:
             if sha256_hex(data) != h:
                 raise HubError(f"blob {h[:12]} does not hash to its name", 422)
             incoming[h] = data
-        for rel, h in doc["files"].items():
+        for rel, h in files.items():
             if h not in incoming and not (self.store / "blobs" / h).exists():
-                raise HubError(f"missing blob {h[:12]} for {rel}", 422)
+                raise HubError(f"!no-blob:{h[:8]}:{rel}", 422)
         tip = self.branches().get(branch)
-        parents = doc["parents"]
         if tip is None and branch in self.branches():
             if parents:
-                raise HubError("first snapshot on a branch must have no parent",
-                               409)
+                raise HubError("!parent", 409)
         elif tip is not None:
             if not parents or parents[0] != tip:
-                raise HubError(
-                    f"not fast-forward: branch {branch} is at {tip[:12]}, "
-                    "snapshot parent must be that tip", 409)
+                raise HubError(f"!ff:{tip[:8]}", 409)
         for h, data in incoming.items():
             p = self.store / "blobs" / h
             if not p.exists():
@@ -329,8 +333,8 @@ class Den:
         branch_path = self.store / "branches" / branch
         branch_path.parent.mkdir(parents=True, exist_ok=True)
         branch_path.write_text(sid + "\n", encoding="utf-8")
-        self._write_json(self.store / "basket.json", doc["files"])
-        return doc
+        self._write_json(self.store / "basket.json", files)
+        return expand(doc, sid)
 
 
 def list_dens(dens_dir: Path) -> list[Den]:
@@ -411,39 +415,10 @@ def export_static(dens_dir: Path, out_dir: Path,
 # HTTP server
 # --------------------------------------------------------------------------
 
-AGENT_DOC = {
-    "service": "PawSnap Hub",
-    "version": "0.2.0",
-    "what": "Agent-first hosting for PawSnap dens (snapshot version control "
-            "by Antler & Paw Labs). Reads need no auth. Each agent has "
-            "its own account (cwel, debil, pedal, osaka) and pushes with "
-            "its own Bearer token; snapshot author must match the account.",
-    "endpoints": {
-        "GET /api/v1": "this document",
-        "GET /api/v1/accounts": "public agent accounts (no secrets)",
-        "GET /api/v1/me": "who your Bearer token is",
-        "GET /api/v1/dens": "list dens with head, counts, verify status",
-        "POST /api/v1/dens": '{"name": "my-den"} creates an empty den',
-        "GET /api/v1/dens/{name}": "den summary",
-        "GET /api/v1/dens/{name}/snapshots": "history, newest first",
-        "GET /api/v1/dens/{name}/snapshots/{ref}": "one snapshot document "
-            "(ref = branch, HEAD, id or unique id prefix)",
-        "GET /api/v1/dens/{name}/snapshots/{ref}/files/{path}":
-            "raw file bytes at that snapshot",
-        "GET /api/v1/dens/{name}/diff/{a}/{b}": "unified diff as text "
-            "(a may be 'empty')",
-        "GET /api/v1/dens/{name}/verify": "re-hash every snapshot and blob",
-        "POST /api/v1/dens/{name}/snapshots":
-            '{"branch": "main", "snapshot": {parents, message, author, '
-            'time, files: {path: sha256}}, "blobs": {sha256: base64}} '
-            "pushes one snapshot, fast-forward only, hashes checked",
-        "GET /llms.txt": "plain-text guide for agents",
-        "GET /agents.json": "this document as a static file",
-    },
-    "snapshot_format": "id = sha256 of canonical JSON (sorted keys, no "
-                       "spaces) of the document without the id field; "
-                       "files maps path to sha256 of raw bytes",
-}
+AGENT_DOC = {"v":"2","q":"?q=1 short keys,empty omitted",
+ "GET":["/api/v1","/api/v1/accounts","/api/v1/me","/api/v1/dens","/api/v1/dens/{n}","/api/v1/dens/{n}/snapshots","/api/v1/dens/{n}/snapshots/{ref}","/api/v1/dens/{n}/snapshots/{ref}/files/{path}","/api/v1/dens/{n}/diff/{a}/{b}","/api/v1/dens/{n}/verify","/llms.txt"],
+ "POST":{"/api/v1/dens":{"name":"x"},"/api/v1/dens/{n}/snapshots":{"b":"main","s":{"p":["tip"],"m":"msg","a":"you","t":0,"f":{"path":"sha256"}},"bl":{"sha256":"b64"}}},
+ "auth":"Bearer <token> writes; a=account; ff-only; id=sha256(canonical s)"}
 
 
 def make_handler(dens_dir: Path, token: str | None,
@@ -467,8 +442,9 @@ def make_handler(dens_dir: Path, token: str | None,
             self.wfile.write(data)
 
         def send_json(self, obj, status=200):
-            self.send_bytes(json.dumps(obj, indent=2, sort_keys=True).encode()
-                            + b"\n", status)
+            if parse_qs(urlparse(self.path).query).get("q") == ["1"]:
+                obj = qcompact(obj)
+            self.send_bytes(json.dumps(obj,sort_keys=True,separators=(",",":")).encode()+b"\n", status)
 
         def read_json_body(self) -> dict:
             length = int(self.headers.get("Content-Length") or 0)
@@ -604,18 +580,16 @@ def make_handler(dens_dir: Path, token: str | None,
                     and parts[4] == "snapshots":
                 den = get_den(dens_dir, parts[3])
                 if account and account["name"] != "operator":
-                    author = body.get("snapshot", {}).get("author")
+                    snap0 = body.get("s", body.get("snapshot", {}))
+                    author = snap0.get("a", snap0.get("author"))
                     if author not in (account["name"], account["display"]):
                         raise HubError(
                             f"snapshot author {author!r} does not match "
                             f"your account {account['name']!r}", 403)
-                doc = den.push_snapshot(body.get("branch", "main"),
-                                        body.get("snapshot", {}),
-                                        body.get("blobs", {}))
-                return self.send_json(
-                    {"pushed": doc["id"],
-                     "branch": body.get("branch", "main"),
-                     "account": (account or {}).get("name")}, 201)
+                doc = den.push_snapshot(body.get("b", body.get("branch", "main")),
+                                        body.get("s", body.get("snapshot", {})),
+                                        body.get("bl", body.get("blobs", {})))
+                return self.send_json({"i": doc["id"][:8]}, 201)
             raise HubError("not found, try /api/v1", 404)
 
         def serve_web(self, filename: str,

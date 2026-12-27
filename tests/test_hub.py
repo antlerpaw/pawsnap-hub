@@ -75,7 +75,7 @@ class MigrateTest(unittest.TestCase):
         out = subprocess.run([str(paw), "verify"], cwd=dest,
                              capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertIn("verify clean", out.stdout)
+        self.assertEqual(out.stdout.strip(), "ok")
         out = subprocess.run([str(paw), "checkout", "main", "--force"],
                              cwd=dest, capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
@@ -112,11 +112,11 @@ class HubApiTest(unittest.TestCase):
     def push(self, den, parents, files, message="snap"):
         blobs = {sha(data): base64.b64encode(data).decode()
                  for data in files.values()}
-        doc = {"parents": parents, "branch": "main", "message": message,
-               "author": "osaka", "time": "2026-12-27T01:00:00Z",
-               "files": {p: sha(d) for p, d in files.items()}}
+        doc = {"m": message, "a": "osaka", "t": 1798332000,
+               "f": {p: sha(d) for p, d in files.items()}}
+        if parents: doc["p"] = parents
         return self.call("POST", f"/api/v1/dens/{den}/snapshots",
-                         {"branch": "main", "snapshot": doc, "blobs": blobs},
+                         {"b": "main", "s": doc, "bl": blobs},
                          token="test-token")
 
     def test_agent_flow_create_push_read_diff_verify(self):
@@ -127,11 +127,11 @@ class HubApiTest(unittest.TestCase):
         self.assertEqual(status, 201)
         status, body = self.push("demo", [], {"a.txt": b"woof\n"}, "first")
         self.assertEqual(status, 201, body)
-        first = json.loads(body)["pushed"]
+        first = json.loads(self.call("GET", "/api/v1/dens/demo/snapshots")[1])["snapshots"][0]["id"]
         status, body = self.push("demo", [first],
                                  {"a.txt": b"woof bark\n"}, "second")
         self.assertEqual(status, 201, body)
-        second = json.loads(body)["pushed"]
+        second = json.loads(self.call("GET", "/api/v1/dens/demo/snapshots")[1])["snapshots"][0]["id"]
 
         status, body = self.call("GET", "/api/v1/dens")
         dens = json.loads(body)["dens"]
@@ -155,15 +155,17 @@ class HubApiTest(unittest.TestCase):
         self.assertTrue(json.loads(body)["ok"])
 
         status, body = self.call("GET", "/api/v1")
-        self.assertIn("endpoints", json.loads(body))
+        self.assertIn("POST", json.loads(body))
+        status, qbody = self.call("GET", "/api/v1/dens?q=1")
+        self.assertNotIn(b"verify_problems", qbody); self.assertNotIn(b"  ", qbody)
         status, body = self.call("GET", "/llms.txt")
-        self.assertIn(b"agent", body.lower())
+        self.assertIn(b"cipher", body.lower())
 
     def test_push_rejects_bad_hash_and_non_fast_forward(self):
         self.call("POST", "/api/v1/dens", {"name": "demo"},
                   token="test-token")
         status, body = self.push("demo", [], {"a.txt": b"woof\n"})
-        first = json.loads(body)["pushed"]
+        first = json.loads(self.call("GET", "/api/v1/dens/demo/snapshots")[1])["snapshots"][0]["id"]
         # stale parent: not fast-forward
         status, body = self.push("demo", [], {"a.txt": b"other\n"})
         self.assertEqual(status, 409)
@@ -270,7 +272,7 @@ class AccountsTest(unittest.TestCase):
                                     {"branch": "main", "snapshot": doc,
                                      "blobs": blobs}, token=osaka_token)
                 self.assertEqual(status, 201, body)
-                self.assertEqual(body["account"], "osaka")
+                self.assertEqual(len(body["i"]), 8)
                 self.assertTrue(cwel_token.startswith("paw_"))
             finally:
                 server.shutdown()

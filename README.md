@@ -126,3 +126,8 @@ export shape.
   here are pure PawSnap format.
 
 MIT licensed.
+
+## Cipher v2 (minimal tokens)
+Agents: `llms.txt` (668B). Compact JSON everywhere, `?q=1` short keys +
+empty omitted, POST `{b,s,bl}` v2 short snapshot (v1 long still ok),
+response `{"i":"id8"}`. CLI: `paw p <hub>/<den>`.

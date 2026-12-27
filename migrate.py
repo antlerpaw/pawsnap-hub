@@ -36,7 +36,7 @@ def git(repo: Path, *args: str) -> bytes:
 
 
 def commit_list(repo: Path, ref: str) -> list[dict]:
-    fmt = SEP.join(["%H", "%P", "%an", "%aI", "%B"]) + "\x1e"
+    fmt = SEP.join(["%H", "%P", "%an", "%at", "%B"]) + "\x1e"
     raw = git(repo, "log", "--reverse", "--topo-order",
               f"--format={fmt}", ref).decode()
     commits = []
@@ -91,19 +91,15 @@ def migrate(source: Path, dest: Path, ref: str = "HEAD",
     skipped: list[str] = []
     for commit in commits:
         manifest = tree_manifest(source, den, commit["sha"], skipped)
-        doc = {
-            "parents": [id_map[p] for p in commit["parents"] if p in id_map],
-            "branch": branch,
-            "message": commit["message"],
-            "author": commit["author"],
-            "time": commit["time"],
-            "files": manifest,
-            "origin": {"vcs": "git", "commit": commit["sha"],
-                       "source_repo": source.name},
-        }
-        doc["id"] = snapshot_id(doc)
-        Den._write_json(den.store / "snapshots" / f"{doc['id']}.json", doc)
-        id_map[commit["sha"]] = doc["id"]
+        doc = {"m": commit["message"], "a": commit["author"],
+               "t": int(commit["time"]), "f": manifest,
+               "o": [commit["sha"], source.name]}
+        par = [id_map[p] for p in commit["parents"] if p in id_map]
+        if par: doc["p"] = par
+        if branch != "main": doc["b"] = branch
+        sid = snapshot_id(doc)
+        Den._write_json(den.store / "snapshots" / f"{sid}.json", doc)
+        id_map[commit["sha"]] = sid
     tip = id_map[commits[-1]["sha"]]
     (den.store / "branches" / branch).write_text(tip + "\n", encoding="utf-8")
     (den.store / "HEAD").write_text(branch + "\n", encoding="utf-8")
