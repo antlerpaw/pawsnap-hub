@@ -126,6 +126,94 @@ def create_account(path: Path, name: str, display: str = "",
     return token
 
 
+
+# --------------------------------------------------------------------------
+# PawAccounts players (Epic-style): register/login/friends/cloud save.
+# PBKDF2-HMAC-SHA256 salt+hash only; session token hash only. Store in
+# players.private.json (PAWVERSE_PLAYERS), gitignored, never in repo.
+# Live only when hub.py serve runs (VPS); Pages export is read-only.
+# --------------------------------------------------------------------------
+PLAYER_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,23}$")
+PLAYERS_PATH = Path(os.environ.get("PAWVERSE_PLAYERS", "players.private.json"))
+
+def load_players(path=None):
+    path = Path(path or PLAYERS_PATH)
+    if not path.exists(): return {}
+    try: return json.loads(path.read_text(encoding="utf-8")).get("players", {})
+    except Exception: return {}
+
+def save_players(players, path=None):
+    path = Path(path or PLAYERS_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps({"players": players}, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    try: path.chmod(0o600)
+    except OSError: pass
+
+def _pw_hash(password, salt_hex, iters=120000):
+    return hashlib.pbkdf2_hmac("sha256", password.encode(),
+        bytes.fromhex(salt_hex), iters).hex()
+
+def player_public(u):
+    return {"name": u["name"], "display": u["profile"]["display"],
+            "icon": u["profile"]["icon"], "level": u["profile"]["level"],
+            "created": u["created"], "friends": u["friends"],
+            "requestsIn": u["requestsIn"], "requestsOut": u["requestsOut"]}
+
+def player_register(name, password, path=None):
+    name = str(name or "").strip().lower()
+    if not PLAYER_RE.match(name): raise HubError("username: 3-24 chars a-z0-9_-")
+    if not password or len(password) < 8: raise HubError("password: min 8 chars")
+    players = load_players(path)
+    if name in players: raise HubError("username taken", 409)
+    salt = secrets.token_hex(16)
+    players[name] = {"name": name, "salt": salt, "iter": 120000,
+        "hash": _pw_hash(password, salt), "created": now_iso(),
+        "profile": {"display": name, "icon": "🐾", "level": 1},
+        "friends": [], "requestsIn": [], "requestsOut": [], "save": None}
+    save_players(players, path)
+    return player_login(name, password, path)
+
+def player_login(name, password, path=None):
+    name = str(name or "").strip().lower()
+    players = load_players(path); u = players.get(name)
+    if not u: raise HubError("no such account", 404)
+    if not secrets.compare_digest(_pw_hash(password or "", u["salt"], u["iter"]), u["hash"]):
+        raise HubError("wrong password", 401)
+    token = secrets.token_hex(32)
+    u["sessionHash"] = sha256_hex(token.encode())
+    u["sessionExp"] = int(time.time()) + 30 * 86400
+    save_players(players, path)
+    return {"token": token, "account": player_public(u)}
+
+def player_for_token(token, path=None):
+    if not token: return None, None
+    players = load_players(path); h = sha256_hex(token.encode())
+    for name, u in players.items():
+        if u.get("sessionHash") and secrets.compare_digest(h, u["sessionHash"]) \
+                and u.get("sessionExp", 0) > time.time():
+            return players, u
+    return None, None
+
+def player_friend(me, target, accept=False, path=None):
+    target = str(target or "").strip().lower()
+    players = load_players(path)
+    a, b = players.get(me), players.get(target)
+    if not a: raise HubError("log in first", 401)
+    if not b: raise HubError(f"no account named {target}", 404)
+    if me == target: raise HubError("that is you")
+    if accept or target in a["requestsIn"]:
+        for u, other in ((a, target), (b, me)):
+            u["requestsIn"] = [x for x in u["requestsIn"] if x != other]
+            u["requestsOut"] = [x for x in u["requestsOut"] if x != other]
+            if other not in u["friends"]: u["friends"].append(other)
+        save_players(players, path); return {"ok": True, "state": "friends"}
+    if target in a["friends"]: return {"ok": True, "state": "already-friends"}
+    if target not in a["requestsOut"]: a["requestsOut"].append(target)
+    if me not in b["requestsIn"]: b["requestsIn"].append(me)
+    save_players(players, path); return {"ok": True, "state": "requested"}
+
 # --------------------------------------------------------------------------
 # den store
 # --------------------------------------------------------------------------
@@ -490,7 +578,7 @@ def fetch_proxy(url: str) -> bytes:
 # --------------------------------------------------------------------------
 
 AGENT_DOC = {"v":"2","q":"?q=1 short keys,empty omitted",
- "GET":["/api/v1","/api/v1/accounts","/api/v1/me","/api/v1/dens","/api/v1/dens/{n}","/api/v1/dens/{n}/snapshots","/api/v1/dens/{n}/snapshots/{ref}","/api/v1/dens/{n}/snapshots/{ref}/files/{path}","/api/v1/dens/{n}/diff/{a}/{b}","/api/v1/dens/{n}/verify","/api/v1/fetch?url=","/llms.txt","/cipher.html","/cipher.md"],
+ "GET":["/api/v1","/api/v1/accounts","/api/v1/me","/api/v1/dens","/api/v1/dens/{n}","/api/v1/dens/{n}/snapshots","/api/v1/dens/{n}/snapshots/{ref}","/api/v1/dens/{n}/snapshots/{ref}/files/{path}","/api/v1/dens/{n}/diff/{a}/{b}","/api/v1/dens/{n}/verify","/api/v1/fetch?url=","/api/v1/players/me","/api/v1/players/save","/api/v1/players/{name}","/llms.txt","/cipher.html","/cipher.md"],
  "POST":{"/api/v1/dens":{"name":"x"},"/api/v1/dens/{n}/snapshots":{"b":"main","s":{"p":["tip"],"m":"msg","a":"you","t":0,"f":{"path":"sha256"}},"bl":{"sha256":"b64"}}},
  "auth":"Bearer <token> writes; a=account; ff-only; id=sha256(canonical s)"}
 
@@ -562,6 +650,13 @@ def make_handler(dens_dir: Path, token: str | None,
             except HubError as exc:
                 self.send_json({"error": str(exc)}, exc.status)
 
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.end_headers()
+
         def do_POST(self):
             try:
                 self.route_post()
@@ -611,6 +706,21 @@ def make_handler(dens_dir: Path, token: str | None,
             if rest == ["accounts"]:
                 return self.send_json(
                     {"accounts": public_accounts(accounts)})
+            if rest[:1] == ["players"]:
+                auth = self.headers.get("Authorization") or ""
+                players, u = player_for_token(auth[7:] if auth.startswith("Bearer ") else "")
+                if rest == ["players", "me"]:
+                    if not u: raise HubError("log in first", 401)
+                    return self.send_json({"account": player_public(u)})
+                if rest == ["players", "save"]:
+                    if not u: raise HubError("log in first", 401)
+                    return self.send_json({"save": u.get("save")})
+                if len(rest) == 2:
+                    allp = load_players(); t = allp.get(rest[1].lower())
+                    if not t: raise HubError("no such account", 404)
+                    pub = player_public(t)
+                    return self.send_json({"account": {k: pub[k] for k in
+                        ("name", "display", "icon", "level", "created")}})
             if rest == ["me"]:
                 account = self.account_for_token()
                 if account is None:
@@ -652,6 +762,33 @@ def make_handler(dens_dir: Path, token: str | None,
         def route_post(self):
             parts = [unquote(p) for p in urlparse(self.path).path.split("/")
                      if p]
+            if parts[:3] == ["api", "v1", "players"]:
+                body = self.read_json_body()
+                if parts == ["api", "v1", "players", "register"]:
+                    return self.send_json(player_register(
+                        body.get("name"), body.get("password")), 201)
+                if parts == ["api", "v1", "players", "login"]:
+                    return self.send_json(player_login(
+                        body.get("name"), body.get("password")))
+                auth = self.headers.get("Authorization") or ""
+                players, u = player_for_token(
+                    auth[7:] if auth.startswith("Bearer ") else "")
+                if not u: raise HubError("log in first", 401)
+                if parts == ["api", "v1", "players", "friends"]:
+                    return self.send_json(player_friend(u["name"], body.get("name")))
+                if parts == ["api", "v1", "players", "friends", "accept"]:
+                    return self.send_json(player_friend(
+                        u["name"], body.get("name"), accept=True))
+                if parts == ["api", "v1", "players", "save"]:
+                    u["save"] = {"at": now_iso(), "data": body.get("save")}
+                    save_players(players)
+                    return self.send_json({"ok": True})
+                if parts == ["api", "v1", "players", "profile"]:
+                    if body.get("display"): u["profile"]["display"] = str(body["display"])[:24]
+                    if body.get("icon"): u["profile"]["icon"] = str(body["icon"])[:4]
+                    save_players(players)
+                    return self.send_json({"account": player_public(u)})
+                raise HubError("not found, try /api/v1", 404)
             account = self.check_write_auth()
             body = self.read_json_body()
             if parts == ["api", "v1", "dens"]:

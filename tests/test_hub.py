@@ -356,3 +356,20 @@ class FetchProxyTest(unittest.TestCase):
     def test_google_host_passes_check(self):
         u = hub._fetch_check("https://www.google.com/search?q=paw")
         self.assertEqual(u.hostname, "www.google.com")
+
+class PlayersTest(unittest.TestCase):
+    def test_register_login_friends_save(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "players.private.json"
+            r = hub.player_register("Janek", "secret123", p)
+            self.assertEqual(r["account"]["name"], "janek")
+            self.assertNotIn("secret123", p.read_text())
+            with self.assertRaises(hub.HubError):
+                hub.player_login("janek", "wrongpass", p)
+            hub.player_register("natka", "secret123", p)
+            self.assertEqual(hub.player_friend("janek", "natka", path=p)["state"], "requested")
+            self.assertEqual(hub.player_friend("natka", "janek", accept=True, path=p)["state"], "friends")
+            with self.assertRaises(hub.HubError):
+                hub.player_friend("janek", "ghost99", path=p)
+            players, u = hub.player_for_token(r["token"], p)
+            self.assertEqual(u["friends"], ["natka"])
