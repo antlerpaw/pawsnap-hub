@@ -1,0 +1,417 @@
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import pawsnap
+from pawsnap import Repo, PawError
+
+
+class PawSnapTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.repo = Repo.init(self.root)
+        self._cwd = os.getcwd()
+        os.chdir(self.root)
+
+    def tearDown(self):
+        os.chdir(self._cwd)
+        self.tmp.cleanup()
+
+    def write(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
+    def commit_all(self, message):
+        pawsnap.op_add(self.repo, ["."])
+        return pawsnap.op_commit(self.repo, message, "tester")
+
+    def test_init_layout(self):
+        self.assertTrue((self.root / ".pawsnap" / "den.json").exists())
+        self.assertEqual(self.repo.current_branch(), "main")
+        self.assertIsNone(self.repo.head_snapshot_id())
+        with self.assertRaises(PawError):
+            Repo.init(self.root)
+
+    def test_add_commit_log(self):
+        self.write("hello.txt", "woof\n")
+        self.write("sub/deep.txt", "deep\n")
+        snap = self.commit_all("first snapshot")
+        self.assertEqual(len(snap["files"]), 2)
+        self.assertEqual(snap["parents"], [])
+        self.assertEqual(self.repo.head_snapshot_id(), snap["id"])
+        hist = pawsnap.history(self.repo, snap["id"])
+        self.assertEqual([s["message"] for s in hist], ["first snapshot"])
+        # identical content is stored once
+        self.write("copy.txt", "woof\n")
+        snap2 = self.commit_all("add a copy")
+        self.assertEqual(snap2["parents"], [snap["id"]])
+        blobs = list((self.root / ".pawsnap" / "blobs").iterdir())
+        self.assertEqual(len(blobs), 2)
+
+    def test_status_and_diff(self):
+        self.write("a.txt", "one\n")
+        self.commit_all("one")
+        self.write("a.txt", "two\n")
+        self.write("new.txt", "fresh\n")
+        st = pawsnap.status(self.repo)
+        self.assertEqual(st["unstaged"], ["a.txt"])
+        self.assertEqual(st["untracked"], ["new.txt"])
+        self.assertEqual(st["staged"], [])
+        out = pawsnap.diff_manifests(
+            self.repo, self.repo.manifest_of(self.repo.head_snapshot_id()),
+            self.repo.worktree_manifest(), "HEAD", "worktree",
+            read_new=lambda rel: (self.root / rel).read_bytes())
+        self.assertIn("-one", out)
+        self.assertIn("+two", out)
+        pawsnap.op_add(self.repo, ["a.txt"])
+        st = pawsnap.status(self.repo)
+        self.assertEqual(st["staged"], ["a.txt"])
+        self.assertEqual(st["unstaged"], [])
+
+    def test_empty_commit_refused(self):
+        with self.assertRaises(PawError):
+            pawsnap.op_commit(self.repo, "nothing", "tester")
+        self.write("a.txt", "x\n")
+        self.commit_all("real")
+        with self.assertRaises(PawError):
+            pawsnap.op_commit(self.repo, "again", "tester")
+
+    def test_branch_and_checkout(self):
+        self.write("a.txt", "main version\n")
+        self.commit_all("on main")
+        # create branch feature at same tip, switch, diverge
+        (self.root / ".pawsnap" / "branches" / "feature").write_text(
+            self.repo.head_snapshot_id() + "\n")
+        pawsnap.op_checkout(self.repo, "feature")
+        self.assertEqual(self.repo.current_branch(), "feature")
+        self.write("a.txt", "feature version\n")
+        self.write("only-feature.txt", "hi\n")
+        self.commit_all("on feature")
+        # back to main: file content restored, feature-only file removed
+        pawsnap.op_checkout(self.repo, "main")
+        self.assertEqual((self.root / "a.txt").read_text(), "main version\n")
+        self.assertFalse((self.root / "only-feature.txt").exists())
+        pawsnap.op_checkout(self.repo, "feature")
+        self.assertEqual((self.root / "a.txt").read_text(), "feature version\n")
+        self.assertTrue((self.root / "only-feature.txt").exists())
+
+    def test_checkout_dirty_refused_and_force(self):
+        self.write("a.txt", "v1\n")
+        self.commit_all("v1")
+        self.write("a.txt", "dirty\n")
+        with self.assertRaises(PawError):
+            pawsnap.op_checkout(self.repo, "main")
+        pawsnap.op_checkout(self.repo, "main", force=True)
+        self.assertEqual((self.root / "a.txt").read_text(), "v1\n")
+
+    def test_checkout_snapshot_prefix(self):
+        self.write("a.txt", "v1\n")
+        first = self.commit_all("v1")
+        self.write("a.txt", "v2\n")
+        self.commit_all("v2")
+        pawsnap.op_checkout(self.repo, first["id"][:10])
+        self.assertEqual((self.root / "a.txt").read_text(), "v1\n")
+
+    def test_deletion_staged_by_add_all(self):
+        self.write("a.txt", "x\n")
+        self.write("b.txt", "y\n")
+        self.commit_all("both")
+        (self.root / "b.txt").unlink()
+        st = pawsnap.status(self.repo)
+        self.assertEqual(st["unstaged"], ["b.txt"])
+        snap = self.commit_all("drop b")
+        self.assertEqual(sorted(snap["files"]), ["a.txt"])
+
+    def test_pawignore(self):
+        self.write(".pawignore", "*.log\nbuild/\n")
+        self.write("keep.txt", "k\n")
+        self.write("noise.log", "n\n")
+        self.write("build/out.bin", "b\n")
+        snap = self.commit_all("with ignores")
+        self.assertEqual(sorted(snap["files"]), [".pawignore", "keep.txt"])
+
+    def test_verify_detects_corruption(self):
+        self.write("a.txt", "good\n")
+        self.commit_all("good")
+        self.assertEqual(pawsnap.op_verify(self.repo), [])
+        blob = next((self.root / ".pawsnap" / "blobs").iterdir())
+        blob.write_bytes(b"tampered")
+        problems = pawsnap.op_verify(self.repo)
+        self.assertTrue(any(p.startswith("!blob:") for p in problems))
+
+    def test_checkout_path_traversal_refused(self):
+        self.write("a.txt", "v1\n")
+        snap = self.commit_all("v1")
+        h = snap["files"]["a.txt"]
+        for evil in ("../evil.txt", "/tmp/evil.txt", ".pawsnap/HEAD",
+                     ".git/hooks/x", "sub/../../evil.txt"):
+            doc = {"m": "evil", "a": "t", "t": 1, "f": {evil: h}}
+            sid = pawsnap.sha256_hex(pawsnap.canonical(doc))
+            pawsnap.write_json(
+                self.root / ".pawsnap/snapshots" / f"{sid}.json", doc)
+            with self.assertRaises(PawError, msg=evil):
+                pawsnap.op_checkout(self.repo, sid, force=True)
+            self.assertIn(f"!path:{evil}", pawsnap.op_verify(self.repo))
+            (self.root / ".pawsnap/snapshots" / f"{sid}.json").unlink()
+        self.assertFalse((self.root.parent / "evil.txt").exists())
+        self.assertEqual((self.root / "a.txt").read_text(), "v1\n")
+        self.assertEqual(self.repo.current_branch(), "main")
+
+    def test_checkout_untracked_clash_refused(self):
+        self.write("a.txt", "v1\n")
+        first = self.commit_all("v1")
+        self.write("b.txt", "tracked\n")
+        self.commit_all("v2")
+        pawsnap.op_checkout(self.repo, first["id"])
+        self.write("b.txt", "mine, untracked\n")
+        with self.assertRaises(PawError):
+            pawsnap.op_checkout(self.repo, "main")
+        self.assertEqual((self.root / "b.txt").read_text(),
+                         "mine, untracked\n")
+        pawsnap.op_checkout(self.repo, "main", force=True)
+        self.assertEqual((self.root / "b.txt").read_text(), "tracked\n")
+
+    def test_branch_name_traversal_refused(self):
+        self.write("a.txt", "v1\n")
+        self.commit_all("v1")
+        for evil in ("../evil", "a/b", "HEAD", ".."):
+            self.assertEqual(pawsnap.main(["branch", evil]), 1, evil)
+        self.assertFalse((self.root / ".pawsnap/evil").exists())
+        self.assertEqual(pawsnap.main(["branch", "ok-name_1.2"]), 0)
+
+    def test_symlink_escapes_refused(self):
+        outside = Path(self.tmp.name).parent / f"out-{os.getpid()}.txt"
+        outside.write_text("secret\n")
+        self.addCleanup(lambda: outside.unlink(missing_ok=True))
+        self.write("a.txt", "v1\n")
+        self.write("sub/b.txt", "v1\n")
+        first = self.commit_all("v1")
+        # explicit add of a link and add-all both refuse to read through it
+        (self.root / "link.txt").symlink_to(outside)
+        with self.assertRaises(PawError):
+            pawsnap.op_add(self.repo, ["link.txt"])
+        pawsnap.op_add(self.repo, ["."])
+        self.assertNotIn("link.txt", self.repo.basket())
+        # tracked file replaced by a link: checkout replaces the link
+        # itself, the outside file is never written through
+        (self.root / "a.txt").unlink()
+        (self.root / "a.txt").symlink_to(outside)
+        pawsnap.op_checkout(self.repo, first["id"], force=True)
+        self.assertFalse((self.root / "a.txt").is_symlink())
+        self.assertEqual((self.root / "a.txt").read_text(), "v1\n")
+        self.assertEqual(outside.read_text(), "secret\n")
+        # a symlinked parent dir would escape on write and on removal
+        import shutil
+        shutil.rmtree(self.root / "sub")
+        (self.root / "sub").symlink_to(outside.parent)
+        with self.assertRaises(PawError):
+            pawsnap.op_checkout(self.repo, first["id"], force=True)
+        self.assertEqual(outside.read_text(), "secret\n")
+
+    def test_blob_hash_traversal_refused(self):
+        self.write("a.txt", "v1\n")
+        self.commit_all("v1")
+        for evil in ("../../etc/passwd", "z" * 64, "ab", 42):
+            doc = {"m": "evil", "a": "t", "t": 1, "f": {"a.txt": evil}}
+            sid = pawsnap.sha256_hex(pawsnap.canonical(doc))
+            pawsnap.write_json(
+                self.root / ".pawsnap/snapshots" / f"{sid}.json", doc)
+            with self.assertRaises(PawError, msg=str(evil)):
+                pawsnap.op_checkout(self.repo, sid, force=True)
+            self.assertIn("!blob-hash:a.txt", pawsnap.op_verify(self.repo))
+            (self.root / ".pawsnap/snapshots" / f"{sid}.json").unlink()
+        self.assertEqual((self.root / "a.txt").read_text(), "v1\n")
+        # a crafted basket cannot commit a traversal path or bad hash
+        h = self.repo.basket()["a.txt"]
+        for basket in ({"../evil.txt": h}, {"a.txt": "../../etc/passwd"}):
+            self.repo.set_basket(basket)
+            with self.assertRaises(PawError):
+                pawsnap.op_commit(self.repo, "evil", "t")
+
+    def test_den_metadata_symlink_writes_refused(self):
+        victim = self.root.parent / f"victim-{os.getpid()}.txt"
+        victim.write_text("victim\n")
+        self.addCleanup(lambda: victim.unlink(missing_ok=True))
+        self.write("a.txt", "v1\n")
+        self.commit_all("v1")
+        # branch tip link: commit must not write the snapshot id through it
+        branch = self.root / ".pawsnap/branches/main"
+        branch.unlink(); branch.symlink_to(victim)
+        with self.assertRaises(PawError):
+            self.repo.branch_tip("main")
+        with self.assertRaises(PawError):
+            self.repo.set_branch_tip("main", "0" * 64)
+        sid = sorted(p.stem for p in
+                     (self.root / ".pawsnap/snapshots").glob("*.json"))[0]
+        branch.unlink(); branch.write_text(sid + "\n")
+        # HEAD link: neither read nor write follows it
+        head = self.root / ".pawsnap/HEAD"
+        head.unlink(); head.symlink_to(victim)
+        with self.assertRaises(PawError):
+            self.repo.current_branch()
+        with self.assertRaises(PawError):
+            self.repo.set_head("main")
+        head.unlink(); head.write_text("main\n")
+        # basket tmp link: atomic-write temp must not clobber the target
+        tmp = self.root / ".pawsnap/basket.json.tmp"
+        tmp.symlink_to(victim)
+        with self.assertRaises(PawError):
+            self.repo.set_basket({})
+        tmp.unlink()
+        # blob tmp link and pre-planted blob link both refuse
+        data = b"new blob\n"
+        h = pawsnap.sha256_hex(data)
+        (self.root / ".pawsnap/blobs" / f"{h}.tmp").symlink_to(victim)
+        with self.assertRaises(PawError):
+            self.repo.store_blob(data)
+        (self.root / ".pawsnap/blobs" / f"{h}.tmp").unlink()
+        (self.root / ".pawsnap/blobs" / h).symlink_to(victim)
+        with self.assertRaises(PawError):
+            self.repo.store_blob(data)
+        self.assertEqual(victim.read_text(), "victim\n")
+
+    def test_init_and_snapshot_symlink_refused(self):
+        # init through a symlinked .pawsnap would write into the target
+        outside = Path(self.tmp.name) / "outside-den"
+        outside.mkdir()
+        target = Path(self.tmp.name) / "fresh"
+        target.mkdir()
+        (target / ".pawsnap").symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(PawError):
+            Repo.init(target)
+        self.assertEqual(list(outside.iterdir()), [])
+        # a snapshot replaced by a link: load refuses, verify reports
+        self.write("a.txt", "v1\n")
+        snap = self.commit_all("v1")
+        snap_path = self.root / ".pawsnap/snapshots" / f"{snap['id']}.json"
+        keep = Path(self.tmp.name) / "keep.json"
+        keep.write_text(snap_path.read_text())
+        snap_path.unlink(); snap_path.symlink_to(keep)
+        with self.assertRaises(PawError):
+            self.repo.load_snapshot(snap["id"])
+        self.assertIn(f"!symlink:{snap['id'][:8]}",
+                      pawsnap.op_verify(self.repo))
+
+    def test_crafted_den_content_refused(self):
+        self.write("a.txt", "v1\n")
+        snap = self.commit_all("v1")
+        # branch tip is a path in disguise: push would read outside den
+        branch = self.root / ".pawsnap/branches/main"
+        branch.write_text("../../etc/passwd\n")
+        with self.assertRaises(PawError):
+            self.repo.head_snapshot_id()
+        with self.assertRaises(PawError):
+            pawsnap.op_push(self.repo, "https://hub.example/pawsnap")
+        branch.write_text(snap["id"] + "\n")
+        # snapshot prefix must be bare hex, empty matches nothing
+        for bad in ("", "../", "zz", snap["id"] + "0"):
+            with self.assertRaises(PawError, msg=bad):
+                self.repo.load_snapshot(bad)
+        # malformed basket: clean error, not a crash in status/commit
+        basket = self.root / ".pawsnap/basket.json"
+        for raw in ("{nope", "[1,2]", '"str"'):
+            basket.write_text(raw)
+            with self.assertRaises(PawError, msg=raw):
+                pawsnap.status(self.repo)
+        basket.write_text(pawsnap.canonical(snap["files"]).decode())
+        # malformed snapshot docs: load refuses, verify reports
+        bad_path = self.root / ".pawsnap/snapshots" / ("a" * 64 + ".json")
+        for raw in ("{nope", "[1,2]", '{"f":[1]}', '{"p":"x","f":{}}'):
+            bad_path.write_text(raw)
+            with self.assertRaises(PawError, msg=raw):
+                self.repo.load_snapshot("a" * 64)
+            self.assertTrue(any(p.endswith("aaaaaaaa")
+                                for p in pawsnap.op_verify(self.repo)), raw)
+        bad_path.unlink()
+        self.assertEqual(pawsnap.op_verify(self.repo), [])
+
+
+    def test_verify_covers_head_branches_basket_parents(self):
+        self.write("a.txt", "v1\n")
+        snap = self.commit_all("v1")
+        self.assertEqual(pawsnap.op_verify(self.repo), [])
+        branch = self.root / ".pawsnap/branches/main"
+        # dangling branch tip and crafted tip both reported, not clean
+        branch.write_text("0" * 64 + "\n")
+        self.assertIn("!no-snap:main:00000000", pawsnap.op_verify(self.repo))
+        branch.write_text("../../etc/passwd\n")
+        self.assertIn("!snap:main", pawsnap.op_verify(self.repo))
+        branch.write_text(snap["id"] + "\n")
+        # HEAD naming a missing branch
+        head = self.root / ".pawsnap/HEAD"
+        head.write_text("ghost\n")
+        self.assertIn("!no-branch:ghost", pawsnap.op_verify(self.repo))
+        head.write_text("main\n")
+        # staged ghost blob, traversal path and bad hash in basket
+        self.repo.set_basket({"a.txt": "1" * 64})
+        self.assertIn("!basket-blob:a.txt", pawsnap.op_verify(self.repo))
+        self.repo.set_basket({"../evil.txt": "nope"})
+        probs = pawsnap.op_verify(self.repo)
+        self.assertIn("!basket-path:../evil.txt", probs)
+        self.assertIn("!basket-hash:../evil.txt", probs)
+        self.repo.set_basket(dict(snap["files"]))
+        # snapshot with a dangling / crafted parent (hash-correct doc)
+        for parents, code in ((["2" * 64], "!no-parent:"), (["../x"], "!parent:")):
+            doc = {"m": "orphan", "a": "t", "t": 1, "f": snap["files"],
+                   "p": parents}
+            sid = pawsnap.sha256_hex(pawsnap.canonical(doc))
+            pawsnap.write_json(
+                self.root / ".pawsnap/snapshots" / f"{sid}.json", doc)
+            self.assertTrue(any(x.startswith(code)
+                                for x in pawsnap.op_verify(self.repo)), code)
+            (self.root / ".pawsnap/snapshots" / f"{sid}.json").unlink()
+        self.assertEqual(pawsnap.op_verify(self.repo), [])
+
+    def test_cli_end_to_end(self):
+        self.write("a.txt", "cli\n")
+        self.assertEqual(pawsnap.main(["add", "."]), 0)
+        self.assertEqual(pawsnap.main(["commit", "-m", "via cli"]), 0)
+        self.assertEqual(pawsnap.main(["log", "--oneline"]), 0)
+        self.assertEqual(pawsnap.main(["status"]), 0)
+        self.assertEqual(pawsnap.main(["branch", "side"]), 0)
+        self.assertEqual(pawsnap.main(["branch"]), 0)
+        self.assertEqual(pawsnap.main(["checkout", "side"]), 0)
+        self.assertEqual(pawsnap.main(["diff"]), 0)
+        self.assertEqual(pawsnap.main(["verify"]), 0)
+        self.assertEqual(pawsnap.main(["show"]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+class CipherTest(unittest.TestCase):
+    setUp = PawSnapTest.setUp; tearDown = PawSnapTest.tearDown
+    write = PawSnapTest.write; commit_all = PawSnapTest.commit_all
+    def test_v2_doc_short_no_id(self):
+        self.write("a.txt", "woof\n"); snap = self.commit_all("first")
+        raw = (self.root / ".pawsnap/snapshots" / f"{snap['id']}.json").read_text()
+        self.assertNotIn('"id"', raw); self.assertNotIn('"files"', raw)
+        self.assertIn('"f":', raw); self.assertLess(len(raw), 190)
+        self.assertEqual(self.repo.load_snapshot(snap["id"])["message"], "first")
+
+    def test_aliases_terse(self):
+        import contextlib, io
+        def run(*a):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf): rc = pawsnap.main(list(a))
+            return rc, buf.getvalue()
+        self.write("a.txt", "x\n")
+        self.assertEqual(run("a", "."), (0, "+a.txt\n"))
+        rc, out = run("c", "msg", "here"); self.assertEqual((rc, len(out.strip())), (0, 8))
+        self.assertEqual(run("s"), (0, ".\n")); self.assertEqual(run("v"), (0, "ok\n"))
+        self.assertEqual(run("?")[1].count("\n"), 1)
+        self.assertTrue(run("l")[1].endswith("msg here\n"))
+
+    def test_v1_doc_still_verifies(self):
+        self.write("a.txt", "x\n"); snap = self.commit_all("v2")
+        doc = {"parents": [], "branch": "main", "message": "v1", "author": "t",
+               "time": "2026-01-01T00:00:00Z", "files": snap["files"]}
+        sid = pawsnap.sha256_hex(pawsnap.canonical(doc)); doc["id"] = sid
+        pawsnap.write_json(self.root / ".pawsnap/snapshots" / f"{sid}.json", doc)
+        self.assertEqual(pawsnap.op_verify(self.repo), [])
+        self.assertEqual(self.repo.load_snapshot(sid)["message"], "v1")
