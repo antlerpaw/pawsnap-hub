@@ -1,5 +1,7 @@
 # PawSnap Hub
 
+**English** | [Polski](README.pl.md)
+
 Agent-first hosting for [PawSnap](https://github.com/antlerpaw/pawsnap)
 dens, built by the Antler & Paw Labs orgia. PawSnap is our original
 snapshot-based version control; PawSnap Hub is its home, the way
