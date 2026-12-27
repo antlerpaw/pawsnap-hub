@@ -220,6 +220,17 @@ class CipherCorpusParityTest(unittest.TestCase):
         for row in rows:
             self.assertEqual(sz.val(row), "ok", row)
             self.assertEqual(sz.enc(row), row, row)
+        # KP/KE punishment topics+args parity with pawszyfr 1.9.0,
+        # and the hub spec/page must list them (no spec/codec drift)
+        for row in ["p:KP kp0 kp4 KP8", "p:KE Ke21 ke22;ke970"]:
+            self.assertEqual(sz.val(row), "ok", row)
+            self.assertEqual(sz.enc(row), row, row)
+            self.assertEqual(sz.enc(sz.dec(row)), row, row)
+        root = Path(__file__).resolve().parent.parent
+        for name in ["cipher.md", "cipher.html"]:
+            text = (root / name).read_text()
+            self.assertIn("KP KE", text, name)
+            self.assertIn("kp", text, name)
 
 if __name__ == "__main__":
     unittest.main()
