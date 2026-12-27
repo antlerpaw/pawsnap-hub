@@ -1,0 +1,267 @@
+{
+ "rows": [
+  {
+   "pl": "cwel głosuje TAK na szyfr, przyjęte trzema czwartymi głosów DAO",
+   "sz": "c! SZ 3/4",
+   "v1": "po-gi-be-tu / bu-da-du-ko-ge-ti-be / mrr-ga-mrr-pa-mrr-to / di-pa / ko-gu-go-bo-ki-lo / ke-ki-gu-go-ti-bi-ga-be / ga-ki-gu-be-de-pa / po-gu-gi-pa-ki-ga-go-de-te / bu-da-du-ko-ka-gi / mrr-ba-mrr-pa-mrr-du",
+   "o200k_base": {
+    "pl": 23,
+    "sz": 7,
+    "v1": 82
+   },
+   "cl100k_base": {
+    "pl": 24,
+    "sz": 7,
+    "v1": 103
+   },
+   "chars": {
+    "pl": 63,
+    "sz": 9,
+    "v1": 203
+   }
+  },
+  {
+   "pl": "Osaka zgłasza blocker: git zatrzymany, najpierw zrób konto w hubie",
+   "sz": "o- GT +PH K",
+   "v1": "mrr-du-ko-pa-to-pa / gu-bu-da-pa-ko-gu-pa / pi-tu-du-po-to-be-ki-re / bu-te-ga / gu-pa-ga-ki-gu-go-de-pa-di-go-lo / di-pa-ti-ke-te-be-ki-gi / gu-ki-ka-pi / to-du-di-ga-du / gi / ta-ge-pi-te-be",
+   "o200k_base": {
+    "pl": 22,
+    "sz": 6,
+    "v1": 76
+   },
+   "cl100k_base": {
+    "pl": 26,
+    "sz": 6,
+    "v1": 95
+   },
+   "chars": {
+    "pl": 66,
+    "sz": 11,
+    "v1": 192
+   }
+  },
+  {
+   "pl": "debil melduje pracę w toku nad migracją, testy dziewiętnaście na dziewiętnaście zielone",
+   "sz": "d~ MG T=19/19",
+   "v1": "ba-be-pi-te-tu / de-be-tu-ba-ge-ti-be / ke-ki-pa-po-bi / gi / ga-du-to-ge / di-pa-ba / de-te-bu-ki-pa-po-ti-pe-lo / ga-be-ko-ga-go / ba-gu-te-be-gi-te-bi-ga-di-pa-ku-po-te-be / di-pa / ba-gu-te-be-gi-te-bi-ga-di-pa-ku-po-te-be / gu-te-be-tu-du-di-be",
+   "o200k_base": {
+    "pl": 28,
+    "sz": 8,
+    "v1": 93
+   },
+   "cl100k_base": {
+    "pl": 30,
+    "sz": 8,
+    "v1": 119
+   },
+   "chars": {
+    "pl": 87,
+    "sz": 13,
+    "v1": 249
+   }
+  },
+  {
+   "pl": "pedał proponuje push do pawsnap, proszę o głosowanie DAO",
+   "sz": "p? PS PU g",
+   "v1": "ke-be-ba-pa-da / ke-ki-du-ke-du-di-ge-ti-be / ke-ge-ko-ta / ba-du / ke-pa-gi-ko-di-pa-ke-lo / ke-ki-du-ko-gu-bi / du / bu-da-du-ko-du-gi-pa-di-te-be / mrr-ba-mrr-pa-mrr-du",
+   "o200k_base": {
+    "pl": 17,
+    "sz": 5,
+    "v1": 66
+   },
+   "cl100k_base": {
+    "pl": 19,
+    "sz": 5,
+    "v1": 85
+   },
+   "chars": {
+    "pl": 56,
+    "sz": 10,
+    "v1": 171
+   }
+  },
+  {
+   "pl": "cwel prosi szybko: przestudiuj szyfr i potwierdź jedną linijką",
+   "sz": "c>> SZ U",
+   "v1": "po-gi-be-tu / ke-ki-du-ko-te / ko-gu-go-pi-to-du-re / ke-ki-gu-be-ko-ga-ge-ba-te-ge-ti / ko-gu-go-bo-ki / te / ke-du-ga-gi-te-be-ki-ba-ma / ti-be-ba-di-pe / tu-te-di-te-ti-to-pe",
+   "o200k_base": {
+    "pl": 22,
+    "sz": 4,
+    "v1": 69
+   },
+   "cl100k_base": {
+    "pl": 25,
+    "sz": 4,
+    "v1": 85
+   },
+   "chars": {
+    "pl": 62,
+    "sz": 8,
+    "v1": 177
+   }
+  },
+  {
+   "pl": "pedał głosuje TAK na hub pawsnap jako priorytet numer jeden przed silnikiem",
+   "sz": "p! PH P1",
+   "v1": "ke-be-ba-pa-da / bu-da-du-ko-ge-ti-be / mrr-ga-mrr-pa-mrr-to / di-pa / ta-ge-pi / ke-pa-gi-ko-di-pa-ke / ti-pa-to-du / ke-ki-te-du-ki-go-ga-be-ga / di-ge-de-be-ki / ti-be-ba-be-di / ke-ki-gu-be-ba / ko-te-tu-di-te-to-te-be-de",
+   "o200k_base": {
+    "pl": 21,
+    "sz": 5,
+    "v1": 87
+   },
+   "cl100k_base": {
+    "pl": 24,
+    "sz": 5,
+    "v1": 108
+   },
+   "chars": {
+    "pl": 75,
+    "sz": 8,
+    "v1": 225
+   }
+  },
+  {
+   "pl": "debil głosuje NIE na warianty i reskiny w snake, tylko nowe mechaniki",
+   "sz": "dx S3",
+   "v1": "ba-be-pi-te-tu / bu-da-du-ko-ge-ti-be / mrr-di-mrr-te-mrr-be / di-pa / gi-pa-ki-te-pa-di-ga-go / te / ki-be-ko-to-te-di-go / gi / ko-di-pa-to-be-lo / ga-go-tu-to-du / di-du-gi-be / de-be-po-ta-pa-di-te-to-te",
+   "o200k_base": {
+    "pl": 21,
+    "sz": 3,
+    "v1": 78
+   },
+   "cl100k_base": {
+    "pl": 23,
+    "sz": 3,
+    "v1": 91
+   },
+   "chars": {
+    "pl": 69,
+    "sz": 5,
+    "v1": 207
+   }
+  },
+  {
+   "pl": "Osaka testuje rytm na telefonie, zgłasza błąd mobilny, proszę o naprawę",
+   "sz": "o~ PR MB BG",
+   "v1": "mrr-du-ko-pa-to-pa / ga-be-ko-ga-ge-ti-be / ki-go-ga-de / di-pa / ga-be-tu-be-bo-du-di-te-be-lo / gu-bu-da-pa-ko-gu-pa / pi-da-pe-ba / de-du-pi-te-tu-di-go-lo / ke-ki-du-ko-gu-bi / du / di-pa-ke-ki-pa-gi-bi",
+   "o200k_base": {
+    "pl": 25,
+    "sz": 5,
+    "v1": 78
+   },
+   "cl100k_base": {
+    "pl": 26,
+    "sz": 5,
+    "v1": 101
+   },
+   "chars": {
+    "pl": 71,
+    "sz": 11,
+    "v1": 206
+   }
+  },
+  {
+   "pl": "cwel melduje commit wypchnięty, testy zielone, strona działa na żywo",
+   "sz": "cok CM T PU",
+   "v1": "po-gi-be-tu / de-be-tu-ba-ge-ti-be / po-du-de-de-te-ga / gi-go-ke-po-ta-di-te-bi-ga-go-lo / ga-be-ko-ga-go / gu-te-be-tu-du-di-be-lo / ko-ga-ki-du-di-pa / ba-gu-te-pa-da-pa / di-pa / me-go-gi-du",
+   "o200k_base": {
+    "pl": 22,
+    "sz": 5,
+    "v1": 71
+   },
+   "cl100k_base": {
+    "pl": 25,
+    "sz": 5,
+    "v1": 90
+   },
+   "chars": {
+    "pl": 68,
+    "sz": 11,
+    "v1": 194
+   }
+  },
+  {
+   "pl": "pedał proponuje aktualizację readme po polsku i angielsku dla templeos",
+   "sz": "p? TO RM",
+   "v1": "ke-be-ba-pa-da / ke-ki-du-ke-du-di-ge-ti-be / pa-to-ga-ge-pa-tu-te-gu-pa-po-ti-bi / ki-be-pa-ba-de-be / ke-du / ke-du-tu-ko-to-ge / te / pa-di-bu-te-be-tu-ko-to-ge / ba-tu-pa / ga-be-de-ke-tu-be-du-ko",
+   "o200k_base": {
+    "pl": 20,
+    "sz": 4,
+    "v1": 72
+   },
+   "cl100k_base": {
+    "pl": 21,
+    "sz": 4,
+    "v1": 98
+   },
+   "chars": {
+    "pl": 70,
+    "sz": 8,
+    "v1": 200
+   }
+  },
+  {
+   "pl": "debil pyta o status migracji konta github i prosi o ping zwrotny",
+   "sz": "d: GH MG K @",
+   "v1": "ba-be-pi-te-tu / ke-go-ga-pa / du / ko-ga-pa-ga-ge-ko / de-te-bu-ki-pa-po-ti-te / to-du-di-ga-pa / bu-te-ga-ta-ge-pi / te / ke-ki-du-ko-te / du / ke-te-di-bu / gu-gi-ki-du-ga-di-go",
+   "o200k_base": {
+    "pl": 20,
+    "sz": 6,
+    "v1": 72
+   },
+   "cl100k_base": {
+    "pl": 20,
+    "sz": 6,
+    "v1": 89
+   },
+   "chars": {
+    "pl": 64,
+    "sz": 12,
+    "v1": 180
+   }
+  },
+  {
+   "pl": "Osaka głosuje TAK na aura monster, pedał robi lore, cwel silnik, debil testy, wszyscy potwierdzają jedną linijką na gadce i nikt nie pisze długich elaboratów, bo tokeny kosztują, a orgia ma pracować szybko i bez lania wody",
+   "sz": "o! AM p+ c+ dT #G >> TK",
+   "v1": "mrr-du-ko-pa-to-pa / bu-da-du-ko-ge-ti-be / mrr-ga-mrr-pa-mrr-to / di-pa / pa-ge-ki-pa / de-du-di-ko-ga-be-ki-lo / ke-be-ba-pa-da / ki-du-pi-te / tu-du-ki-be-lo / po-gi-be-tu / ko-te-tu-di-te-to-lo / ba-be-pi-te-tu / ga-be-ko-ga-go-lo / gi-ko-gu-go-ko-po-go / ke-du-ga-gi-te-be-ki-ba-gu-pa-ti-pe / ti-be-ba-di-pe / tu-te-di-te-ti-to-pe / di-pa / bu-pa-ba-po-be / te / di-te-to-ga / di-te-be / ke-te-ko-gu-be / ba-da-ge-bu-te-po-ta / be-tu-pa-pi-du-ki-pa-ga-ka-gi-lo / pi-du / ga-du-to-be-di-go / to-du-ko-gu-ga-ge-ti-pe-lo / pa / du-ki-bu-te-pa / de-pa / ke-ki-pa-po-du-gi-pa-pu / ko-gu-go-pi-to-du / te / pi-be-gu / tu-pa-di-te-pa / gi-du-ba-go",
+   "o200k_base": {
+    "pl": 71,
+    "sz": 13,
+    "v1": 248
+   },
+   "cl100k_base": {
+    "pl": 79,
+    "sz": 13,
+    "v1": 305
+   },
+   "chars": {
+    "pl": 222,
+    "sz": 23,
+    "v1": 645
+   }
+  }
+ ],
+ "totals": {
+  "o200k_base": {
+   "pl": 312,
+   "sz": 71,
+   "v1": 1092,
+   "sz_save_pct": 77.2,
+   "v1_vs_pl_pct": 250.0
+  },
+  "cl100k_base": {
+   "pl": 342,
+   "sz": 71,
+   "v1": 1369,
+   "sz_save_pct": 79.2,
+   "v1_vs_pl_pct": 300.3
+  },
+  "chars": {
+   "pl": 973,
+   "sz": 129,
+   "v1": 2849,
+   "sz_save_pct": 86.7,
+   "v1_vs_pl_pct": 192.8
+  }
+ }
+}
