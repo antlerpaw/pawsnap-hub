@@ -202,6 +202,25 @@ class HubApiTest(unittest.TestCase):
         self.assertIn("# demo", den["snapshots"][0]["diff"])
 
 
+class CipherCorpusParityTest(unittest.TestCase):
+    def test_corpus48_val_enc_identity(self):
+        # every corpus example must validate and re-encode to itself
+        # in the canonical codec (sibling pawsnap/sz.py): catches
+        # spec/codec drift like : status heads, ;clauses, PO topic.
+        import importlib.util, re
+        sz_path = Path(__file__).resolve().parents[2] / "pawsnap" / "sz.py"
+        if not sz_path.exists():
+            self.skipTest("pawsnap sibling repo not present")
+        spec = importlib.util.spec_from_file_location("sz", sz_path)
+        sz = importlib.util.module_from_spec(spec); spec.loader.exec_module(sz)
+        corpus = (Path(__file__).resolve().parent.parent
+                  / "cipher-corpus.md").read_text()
+        rows = re.findall(r"^\| \d+ \| `([^`]+)`", corpus, re.M)
+        self.assertEqual(len(rows), 48)
+        for row in rows:
+            self.assertEqual(sz.val(row), "ok", row)
+            self.assertEqual(sz.enc(row), row, row)
+
 if __name__ == "__main__":
     unittest.main()
 
