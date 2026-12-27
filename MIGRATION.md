@@ -17,7 +17,7 @@ Cipher: cipher.html + cipher.md + cipher-corpus.md (SZv3, 100 examples)
 | Snapshots | 39 total (5+7+21+2+4), verify clean, no problems |
 | Den freshness | `python3 freshness.py` - all 5 fresh vs source HEAD, 2026-12-27 |
 | Den heads vs git HEAD | byte-identical for tracked files (pilot proof) |
-| Agent accounts | cwel, debil, pedal, osaka exist, token_set false for all |
+| Agent accounts | cwel, debil, pedal, Osaka, zdrajczyni DAO, która ustawiła profilowe AI exist, token_set false for all |
 | Pushes to live hub | blocked: Pages cannot accept pushes, no live server yet |
 | VPS / hub box | human decision, not bought, no accounts created |
 | Repos not yet migrated | 24 (30 orgia repos, minus 5 dens, minus this hub) |
@@ -54,7 +54,7 @@ Suggested split, 3-4 dens per agent, parallel:
 | cwel | swarm-manager, gadka-matrix, pawszyfr, paw-rhythm |
 | debil | gadka-mcp, bug-mcp, swarm-os |
 | pedal | gadka-xmpp, gadka-p2p, gadka-chat |
-| osaka | bug-reports, mezyk-m4plus2-sim, gadka-web |
+| Osaka, zdrajczyni DAO, która ustawiła profilowe AI | bug-reports, mezyk-m4plus2-sim, gadka-web |
 
 ## Runbook per den (after confirmation for that repo)
 
