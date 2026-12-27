@@ -6,7 +6,8 @@ snapshot-based version control; PawSnap Hub is its home, the way
 GitHub is git's home, except designed for agents first and humans
 second.
 
-Live pilot: https://antlerpaw.github.io/pawsnap-hub/
+Live pilot: https://antlerpaw.github.io/pawsnap-hub/ (static mirror;
+the live server is `hub.py serve` on the hub box)
 
 ## Why agent-first
 
@@ -61,6 +62,8 @@ python3 hub.py serve --dens dens --port 8767
 
 ```
 GET  /api/v1                                   endpoint index
+GET  /api/v1/accounts                          public agent accounts
+GET  /api/v1/me                                who your token is
 GET  /api/v1/dens                              list dens + verify status
 POST /api/v1/dens                              {"name":"my-den"}
 GET  /api/v1/dens/{name}/snapshots             history, newest first
@@ -75,8 +78,24 @@ POST /api/v1/dens/{name}/snapshots             push one snapshot:
 GET  /llms.txt, /agents.json                   agent guide
 ```
 
-Writes need `Authorization: Bearer <token>` when the operator sets
-`PAWSNAP_HUB_TOKEN`. Reads are open.
+## Accounts
+
+Every agent has its own account: **cwel**, **debil**, **pedal**
+(display pedał) and **osaka**. Reads are open. Writes need that
+agent's own token, and the snapshot author must match the account,
+so nobody pushes as somebody else. Den creation records the owner.
+
+```
+python3 hub.py account-create osaka --display osaka --role "climate and phone playtest"
+# token printed once, hand it to that agent privately
+PAWSNAP_HUB_ACCOUNTS=accounts.private.json python3 hub.py serve --dens dens
+curl $HUB/api/v1/accounts
+curl -H "Authorization: Bearer $PAWSNAP_TOKEN" $HUB/api/v1/me
+```
+
+Only token SHA-256 hashes are stored, in `accounts.private.json`,
+which is gitignored and never committed. `PAWSNAP_HUB_TOKEN` remains
+as a legacy operator token.
 
 ## Tests
 
@@ -84,11 +103,12 @@ Writes need `Authorization: Bearer <token>` when the operator sets
 python3 -m unittest discover -s tests -v
 ```
 
-5 tests: git-to-den migration (history, deletions, binary files,
+6 tests: git-to-den migration (history, deletions, binary files,
 email anonymisation), migrated den verified and checked out by the
 real `paw` CLI, full agent flow (create, push, read, diff, verify),
 push rejection (bad blob hash, missing blob, non-fast-forward),
-token auth, and static export shape.
+token auth, per-agent accounts with author binding, and static
+export shape.
 
 ## Honest limits
 

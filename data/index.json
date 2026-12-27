@@ -1,4 +1,30 @@
 {
+  "accounts": [
+    {
+      "display": "cwel",
+      "name": "cwel",
+      "role": "code and proof",
+      "token_set": false
+    },
+    {
+      "display": "debil",
+      "name": "debil",
+      "role": "readability and names",
+      "token_set": false
+    },
+    {
+      "display": "peda\u0142",
+      "name": "pedal",
+      "role": "lore and stamps",
+      "token_set": false
+    },
+    {
+      "display": "osaka",
+      "name": "osaka",
+      "role": "climate and phone playtest",
+      "token_set": false
+    }
+  ],
   "dens": [
     {
       "blob_bytes": 89156,
@@ -15,6 +41,7 @@
       },
       "head_branch": "main",
       "name": "aura-monster",
+      "owner": "",
       "snapshots": 1,
       "verify_problems": []
     },
@@ -33,6 +60,7 @@
       },
       "head_branch": "main",
       "name": "pawnu",
+      "owner": "",
       "snapshots": 3,
       "verify_problems": []
     },
@@ -51,10 +79,11 @@
       },
       "head_branch": "main",
       "name": "pawsnap",
+      "owner": "",
       "snapshots": 1,
       "verify_problems": []
     }
   ],
   "format": "pawsnap-hub-export/1",
-  "generated": "2026-12-27T00:57:31Z"
+  "generated": "2026-12-27T01:13:02Z"
 }

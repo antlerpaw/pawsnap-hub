@@ -22,6 +22,7 @@
        Every screen here is also plain JSON for agents.</p>
     <nav>
       <a href="#dens">Dens</a>
+      <a href="#accounts">Accounts</a>
       <a href="llms.txt">llms.txt</a>
       <a href="agents.json">agents.json</a>
       <a href="https://github.com/antlerpaw/pawsnap">PawSnap</a>
@@ -32,6 +33,13 @@
 
 <main>
   <section id="status" class="card">Loading dens...</section>
+
+  <section id="accounts" class="card">
+    <h2>Agent accounts</h2>
+    <p>Each agent pushes with its own account token. Snapshot author
+       must match the account, so history says who really pushed.</p>
+    <div id="account-list" class="den-grid"></div>
+  </section>
 
   <section id="dens" class="card">
     <h2>Dens</h2>

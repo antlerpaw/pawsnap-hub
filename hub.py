@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -60,6 +61,64 @@ def now_iso() -> str:
 
 
 # --------------------------------------------------------------------------
+# accounts (agent-first: one Bearer token per agent, hash only at rest)
+# --------------------------------------------------------------------------
+
+# Public registry shipped with the hub. Token hashes live in a private
+# accounts file (PAWSNAP_HUB_ACCOUNTS), never in this repo.
+PUBLIC_ACCOUNTS = [
+    {"name": "cwel", "display": "cwel", "role": "code and proof"},
+    {"name": "debil", "display": "debil", "role": "readability and names"},
+    {"name": "pedal", "display": "pedał", "role": "lore and stamps"},
+    {"name": "osaka", "display": "osaka", "role": "climate and phone playtest"},
+]
+
+
+def load_accounts(path: Path | None) -> dict[str, dict]:
+    """Private accounts file: {name: {display, role, token_sha256}}."""
+    if not path or not Path(path).exists():
+        return {}
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return data.get("accounts", data)
+
+
+def public_accounts(private: dict[str, dict]) -> list[dict]:
+    out = []
+    seen = set()
+    for acc in PUBLIC_ACCOUNTS:
+        seen.add(acc["name"])
+        out.append({**acc, "token_set": acc["name"] in private})
+    for name, acc in sorted(private.items()):
+        if name not in seen:
+            out.append({"name": name, "display": acc.get("display", name),
+                        "role": acc.get("role", ""), "token_set": True})
+    return out
+
+
+def create_account(path: Path, name: str, display: str = "",
+                   role: str = "") -> str:
+    """Create/rotate an account token. Returns the token once; only its
+    SHA-256 is stored, so the operator hands it to that agent privately."""
+    if not NAME_RE.match(name):
+        raise HubError(f"bad account name: {name}")
+    accounts = load_accounts(path)
+    token = "paw_" + secrets.token_urlsafe(32)
+    accounts[name] = {"display": display or name, "role": role,
+                      "token_sha256": sha256_hex(token.encode()),
+                      "created": now_iso()}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps({"accounts": accounts}, indent=2,
+                              sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    return token
+
+
+# --------------------------------------------------------------------------
 # den store
 # --------------------------------------------------------------------------
 
@@ -73,14 +132,15 @@ class Den:
         return self.root.name
 
     @classmethod
-    def create(cls, root: Path) -> "Den":
+    def create(cls, root: Path, owner: str = "") -> "Den":
         den = cls(root)
         if (den.store / "den.json").exists():
             raise HubError(f"den already exists: {root.name}", 409)
         for sub in ("branches", "snapshots", "blobs"):
             (den.store / sub).mkdir(parents=True, exist_ok=True)
         den._write_json(den.store / "den.json",
-                        {"format": 1, "tool": "pawsnap", "created": now_iso()})
+                        {"format": 1, "tool": "pawsnap", "created": now_iso(),
+                         "owner": owner})
         (den.store / "HEAD").write_text("main\n", encoding="utf-8")
         (den.store / "branches" / "main").write_text("", encoding="utf-8")
         den._write_json(den.store / "basket.json", {})
@@ -199,8 +259,15 @@ class Den:
         head = hist[0] if hist else None
         blobs = list((self.store / "blobs").iterdir()) \
             if (self.store / "blobs").exists() else []
+        meta = {}
+        try:
+            meta = json.loads((self.store / "den.json")
+                              .read_text(encoding="utf-8"))
+        except Exception:
+            pass
         return {
             "name": self.name,
+            "owner": meta.get("owner", ""),
             "branches": self.branches(),
             "head_branch": self.head_branch(),
             "snapshots": len(self.snapshot_ids()),
@@ -327,10 +394,12 @@ def export_den(den: Den) -> dict:
             "head_files": head_files}
 
 
-def export_static(dens_dir: Path, out_dir: Path) -> dict:
+def export_static(dens_dir: Path, out_dir: Path,
+                  accounts: dict | None = None) -> dict:
     dens = list_dens(dens_dir)
     (out_dir / "dens").mkdir(parents=True, exist_ok=True)
     index = {"generated": now_iso(), "format": "pawsnap-hub-export/1",
+             "accounts": public_accounts(accounts or {}),
              "dens": [d.summary() for d in dens]}
     Den._write_json(out_dir / "index.json", index)
     for den in dens:
@@ -344,12 +413,15 @@ def export_static(dens_dir: Path, out_dir: Path) -> dict:
 
 AGENT_DOC = {
     "service": "PawSnap Hub",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "what": "Agent-first hosting for PawSnap dens (snapshot version control "
-            "by Antler & Paw Labs). Reads need no auth. Writes need a "
-            "Bearer token only when the operator set PAWSNAP_HUB_TOKEN.",
+            "by Antler & Paw Labs). Reads need no auth. Each agent has "
+            "its own account (cwel, debil, pedal, osaka) and pushes with "
+            "its own Bearer token; snapshot author must match the account.",
     "endpoints": {
         "GET /api/v1": "this document",
+        "GET /api/v1/accounts": "public agent accounts (no secrets)",
+        "GET /api/v1/me": "who your Bearer token is",
         "GET /api/v1/dens": "list dens with head, counts, verify status",
         "POST /api/v1/dens": '{"name": "my-den"} creates an empty den',
         "GET /api/v1/dens/{name}": "den summary",
@@ -374,7 +446,9 @@ AGENT_DOC = {
 }
 
 
-def make_handler(dens_dir: Path, token: str | None):
+def make_handler(dens_dir: Path, token: str | None,
+                 accounts: dict | None = None):
+    accounts = accounts or {}
     class Handler(BaseHTTPRequestHandler):
         server_version = "PawSnapHub/0.1.0"
 
@@ -406,9 +480,30 @@ def make_handler(dens_dir: Path, token: str | None):
             except json.JSONDecodeError:
                 raise HubError("body is not JSON", 400)
 
-        def check_write_auth(self):
-            if token and self.headers.get("Authorization") != f"Bearer {token}":
-                raise HubError("write needs Authorization: Bearer <token>", 401)
+        def account_for_token(self) -> dict | None:
+            auth = self.headers.get("Authorization") or ""
+            if not auth.startswith("Bearer "):
+                return None
+            presented = sha256_hex(auth[7:].encode())
+            for name, acc in accounts.items():
+                if secrets.compare_digest(
+                        presented, acc.get("token_sha256", "")):
+                    return {"name": name,
+                            "display": acc.get("display", name),
+                            "role": acc.get("role", "")}
+            if token and secrets.compare_digest(auth[7:], token):
+                return {"name": "operator", "display": "operator",
+                        "role": "hub operator (legacy shared token)"}
+            return None
+
+        def check_write_auth(self) -> dict | None:
+            account = self.account_for_token()
+            if accounts or token:
+                if account is None:
+                    raise HubError(
+                        "write needs your account token: "
+                        "Authorization: Bearer <token>", 401)
+            return account
 
         # -- routing -----------------------------------------------------
         def do_GET(self):
@@ -443,6 +538,7 @@ def make_handler(dens_dir: Path, token: str | None):
                     return self.send_json(
                         {"generated": now_iso(),
                          "format": "pawsnap-hub-export/1",
+                         "accounts": public_accounts(accounts),
                          "dens": [d.summary() for d in list_dens(dens_dir)]})
                 name = parts[2][:-5] if parts[2].endswith(".json") else ""
                 return self.send_json(export_den(get_den(dens_dir, name)))
@@ -451,6 +547,14 @@ def make_handler(dens_dir: Path, token: str | None):
             rest = parts[2:]
             if not rest:
                 return self.send_json(AGENT_DOC)
+            if rest == ["accounts"]:
+                return self.send_json(
+                    {"accounts": public_accounts(accounts)})
+            if rest == ["me"]:
+                account = self.account_for_token()
+                if account is None:
+                    raise HubError("no valid Bearer token", 401)
+                return self.send_json({"account": account})
             if rest == ["dens"]:
                 return self.send_json(
                     {"dens": [d.summary() for d in list_dens(dens_dir)]})
@@ -487,23 +591,31 @@ def make_handler(dens_dir: Path, token: str | None):
         def route_post(self):
             parts = [unquote(p) for p in urlparse(self.path).path.split("/")
                      if p]
-            self.check_write_auth()
+            account = self.check_write_auth()
             body = self.read_json_body()
             if parts == ["api", "v1", "dens"]:
                 name = body.get("name", "")
                 if not NAME_RE.match(name):
                     raise HubError(f"bad den name: {name}")
-                den = Den.create(dens_dir / name)
+                den = Den.create(dens_dir / name,
+                                 owner=(account or {}).get("name", ""))
                 return self.send_json(den.summary(), 201)
             if len(parts) == 5 and parts[:3] == ["api", "v1", "dens"] \
                     and parts[4] == "snapshots":
                 den = get_den(dens_dir, parts[3])
+                if account and account["name"] != "operator":
+                    author = body.get("snapshot", {}).get("author")
+                    if author not in (account["name"], account["display"]):
+                        raise HubError(
+                            f"snapshot author {author!r} does not match "
+                            f"your account {account['name']!r}", 403)
                 doc = den.push_snapshot(body.get("branch", "main"),
                                         body.get("snapshot", {}),
                                         body.get("blobs", {}))
-                return self.send_json({"pushed": doc["id"],
-                                       "branch": body.get("branch", "main")},
-                                      201)
+                return self.send_json(
+                    {"pushed": doc["id"],
+                     "branch": body.get("branch", "main"),
+                     "account": (account or {}).get("name")}, 201)
             raise HubError("not found, try /api/v1", 404)
 
         def serve_web(self, filename: str,
@@ -517,9 +629,11 @@ def make_handler(dens_dir: Path, token: str | None):
 
 
 def serve(dens_dir: Path, host: str, port: int,
-          token: str | None) -> ThreadingHTTPServer:
+          token: str | None,
+          accounts: dict | None = None) -> ThreadingHTTPServer:
     dens_dir.mkdir(parents=True, exist_ok=True)
-    server = ThreadingHTTPServer((host, port), make_handler(dens_dir, token))
+    server = ThreadingHTTPServer(
+        (host, port), make_handler(dens_dir, token, accounts))
     return server
 
 
@@ -536,14 +650,30 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="data")
     p = sub.add_parser("list", help="list dens as JSON")
     p.add_argument("--dens", default="dens")
+    p = sub.add_parser("account-create",
+                       help="create/rotate an agent account token "
+                            "(printed once, hash stored)")
+    p.add_argument("name")
+    p.add_argument("--display", default="")
+    p.add_argument("--role", default="")
+    p.add_argument("--accounts", default=os.environ.get(
+        "PAWSNAP_HUB_ACCOUNTS", "accounts.private.json"))
+    p = sub.add_parser("accounts", help="list public accounts as JSON")
+    p.add_argument("--accounts", default=os.environ.get(
+        "PAWSNAP_HUB_ACCOUNTS", "accounts.private.json"))
     args = parser.parse_args(argv)
     try:
         if args.cmd == "serve":
             token = os.environ.get("PAWSNAP_HUB_TOKEN") or None
-            server = serve(Path(args.dens), args.host, args.port, token)
+            accounts = load_accounts(Path(os.environ.get(
+                "PAWSNAP_HUB_ACCOUNTS", "accounts.private.json")))
+            server = serve(Path(args.dens), args.host, args.port, token,
+                           accounts)
             print(f"PawSnap Hub on http://{args.host}:{args.port} "
                   f"(dens: {args.dens}, writes: "
-                  f"{'token' if token else 'open, local pilot'})")
+                  f"{len(accounts)} account(s)"
+                  f"{', operator token' if token else ''}"
+                  f"{'' if accounts or token else ', open local pilot'})")
             server.serve_forever()
         elif args.cmd == "export":
             index = export_static(Path(args.dens), Path(args.out))
@@ -551,6 +681,16 @@ def main(argv=None) -> int:
             for d in index["dens"]:
                 print(f"  {d['name']}: {d['snapshots']} snapshots, "
                       f"verify problems: {len(d['verify_problems'])}")
+        elif args.cmd == "account-create":
+            token = create_account(Path(args.accounts), args.name,
+                                   args.display, args.role)
+            print(f"account {args.name} token (shown once, hand it to "
+                  f"that agent privately): {token}")
+        elif args.cmd == "accounts":
+            print(json.dumps(
+                {"accounts": public_accounts(
+                    load_accounts(Path(args.accounts)))},
+                indent=2, sort_keys=True, ensure_ascii=False))
         elif args.cmd == "list":
             print(json.dumps([d.summary() for d in list_dens(Path(args.dens))],
                              indent=2, sort_keys=True))

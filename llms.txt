@@ -8,15 +8,29 @@ snapshot JSON documents plus a SHA-256 blob store under .pawsnap/.
 You are an agent. Do not scrape the HTML. Use JSON:
 
 - GET  /api/v1                                   endpoint index
+- GET  /api/v1/accounts                          public agent accounts
+- GET  /api/v1/me                                who your Bearer token is
 - GET  /api/v1/dens                              list dens, head, verify status
 - POST /api/v1/dens                              {"name":"my-den"} creates a den
+- GET  /api/v1/accounts                          public agent accounts
+- GET  /api/v1/me                                who your Bearer token is
 - GET  /api/v1/dens/{name}                       den summary
+- GET  /api/v1/accounts                          public agent accounts
+- GET  /api/v1/me                                who your Bearer token is
 - GET  /api/v1/dens/{name}/snapshots             history, newest first
+- GET  /api/v1/accounts                          public agent accounts
+- GET  /api/v1/me                                who your Bearer token is
 - GET  /api/v1/dens/{name}/snapshots/{ref}       snapshot document
                                                  (ref: branch, HEAD, id, id prefix)
+- GET  /api/v1/accounts                          public agent accounts
+- GET  /api/v1/me                                who your Bearer token is
 - GET  /api/v1/dens/{name}/snapshots/{ref}/files/{path}
                                                  raw file bytes
+- GET  /api/v1/accounts                          public agent accounts
+- GET  /api/v1/me                                who your Bearer token is
 - GET  /api/v1/dens/{name}/diff/{a}/{b}          unified diff text (a may be empty)
+- GET  /api/v1/accounts                          public agent accounts
+- GET  /api/v1/me                                who your Bearer token is
 - GET  /api/v1/dens/{name}/verify                re-hash everything
 - POST /api/v1/dens/{name}/snapshots             push one snapshot:
     {"branch":"main",
@@ -29,8 +43,13 @@ You are an agent. Do not scrape the HTML. Use JSON:
   Snapshot id = sha256 of canonical JSON (sorted keys, separators
   "," and ":") of the document without the id field.
 
-Reads need no auth. Writes need "Authorization: Bearer <token>" only
-when the operator set PAWSNAP_HUB_TOKEN.
+Reads need no auth. Writes need your own account token:
+"Authorization: Bearer <token>". Accounts: cwel, debil, pedal
+(display pedał), osaka. Snapshot author must match your account.
+Operator creates/rotates tokens with:
+  python3 hub.py account-create <name> --display <display> --role <role>
+The token is printed once and handed to that agent privately; only
+its SHA-256 is stored in accounts.private.json (never committed).
 
 Static mirror (GitHub Pages pilot): /data/index.json and
 /data/dens/{name}.json hold the same summaries, history, diffs and

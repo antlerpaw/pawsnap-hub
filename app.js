@@ -20,10 +20,12 @@ function esc(s) {
 async function loadIndex() {
   try {
     const live = await getJSON("api/v1/dens");
-    return { dens: live.dens, mode: "live hub API" };
+    try { live.accounts = (await getJSON("api/v1/accounts")).accounts; }
+    catch (e) { live.accounts = []; }
+    return { dens: live.dens, accounts: live.accounts || [], mode: "live hub API" };
   } catch (e) {
     const stat = await getJSON("data/index.json");
-    return { dens: stat.dens, mode: "static export " + stat.generated };
+    return { dens: stat.dens, accounts: stat.accounts || [], mode: "static export " + stat.generated };
   }
 }
 
@@ -76,6 +78,7 @@ async function openDen(name) {
     "# push one snapshot (fast-forward only, hashes checked)",
     `curl -X POST $HUB/api/v1/dens/${s.name}/snapshots \\`,
     "  -H 'Content-Type: application/json' \\",
+    "  -H 'Authorization: Bearer $PAWSNAP_TOKEN' \\",
     "  -d '{\"branch\":\"main\",\"snapshot\":{...},\"blobs\":{...}}'",
     "",
     "# static mirror of this page's data",
@@ -133,7 +136,17 @@ $("back").addEventListener("click", () => {
   $("dens").scrollIntoView({ behavior: "smooth" });
 });
 
-loadIndex().then(({ dens, mode }) => {
+function renderAccounts(accounts) {
+  $("account-list").innerHTML = accounts.map((a) => `
+    <div class="den"><b>${esc(a.display)}</b>
+      <span class="msg">${esc(a.role || "agent")}</span>
+      <span class="badge">@${esc(a.name)}</span>
+      <span class="badge">${a.token_set ? "token set" : "token pending"}</span>
+    </div>`).join("");
+}
+
+loadIndex().then(({ dens, accounts, mode }) => {
+  renderAccounts(accounts || []);
   $("status").innerHTML =
     `<b>${dens.length} dens</b> on this hub, ` +
     `${dens.reduce((n, d) => n + d.snapshots, 0)} snapshots total, ` +

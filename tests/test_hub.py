@@ -202,3 +202,78 @@ class HubApiTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AccountsTest(unittest.TestCase):
+    def test_account_token_author_binding(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            accounts_file = tmp / "accounts.private.json"
+            osaka_token = hub.create_account(
+                accounts_file, "osaka", "osaka", "climate")
+            cwel_token = hub.create_account(accounts_file, "cwel")
+            # only hashes at rest, never the token itself
+            raw = accounts_file.read_text()
+            self.assertNotIn(osaka_token, raw)
+            self.assertIn("token_sha256", raw)
+            accounts = hub.load_accounts(accounts_file)
+            server = hub.serve(tmp / "dens", "127.0.0.1", 0, token=None,
+                               accounts=accounts)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever,
+                                      daemon=True)
+            thread.start()
+            try:
+                def call(method, path, body=None, token=None):
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}{path}", method=method,
+                        data=json.dumps(body).encode()
+                        if body is not None else None,
+                        headers={"Content-Type": "application/json",
+                                 **({"Authorization": f"Bearer {token}"}
+                                    if token else {})})
+                    try:
+                        with urllib.request.urlopen(req) as res:
+                            return res.status, json.loads(res.read())
+                    except urllib.error.HTTPError as exc:
+                        return exc.code, json.loads(exc.read())
+
+                status, body = call("GET", "/api/v1/accounts")
+                self.assertEqual(status, 200)
+                names = [a["name"] for a in body["accounts"]]
+                self.assertEqual(names[:4],
+                                 ["cwel", "debil", "pedal", "osaka"])
+                self.assertNotIn("token_sha256", json.dumps(body))
+                status, body = call("GET", "/api/v1/me",
+                                    token=osaka_token)
+                self.assertEqual(body["account"]["name"], "osaka")
+                status, _ = call("POST", "/api/v1/dens",
+                                 {"name": "demo"})
+                self.assertEqual(status, 401)
+                status, body = call("POST", "/api/v1/dens",
+                                    {"name": "demo"}, token=osaka_token)
+                self.assertEqual(status, 201)
+                self.assertEqual(body["owner"], "osaka")
+                data = b"woof\n"
+                doc = {"parents": [], "branch": "main", "message": "x",
+                       "author": "cwel",
+                       "time": "2026-12-27T01:00:00Z",
+                       "files": {"a.txt": sha(data)}}
+                blobs = {sha(data): base64.b64encode(data).decode()}
+                # osaka cannot push as cwel
+                status, _ = call("POST", "/api/v1/dens/demo/snapshots",
+                                 {"branch": "main", "snapshot": doc,
+                                  "blobs": blobs}, token=osaka_token)
+                self.assertEqual(status, 403)
+                doc["author"] = "osaka"
+                status, body = call("POST", "/api/v1/dens/demo/snapshots",
+                                    {"branch": "main", "snapshot": doc,
+                                     "blobs": blobs}, token=osaka_token)
+                self.assertEqual(status, 201, body)
+                self.assertEqual(body["account"], "osaka")
+                self.assertTrue(cwel_token.startswith("paw_"))
+            finally:
+                server.shutdown()
+                server.server_close()
+        finally:
+            shutil.rmtree(tmp)
