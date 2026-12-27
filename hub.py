@@ -416,7 +416,7 @@ def export_static(dens_dir: Path, out_dir: Path,
 # --------------------------------------------------------------------------
 
 AGENT_DOC = {"v":"2","q":"?q=1 short keys,empty omitted",
- "GET":["/api/v1","/api/v1/accounts","/api/v1/me","/api/v1/dens","/api/v1/dens/{n}","/api/v1/dens/{n}/snapshots","/api/v1/dens/{n}/snapshots/{ref}","/api/v1/dens/{n}/snapshots/{ref}/files/{path}","/api/v1/dens/{n}/diff/{a}/{b}","/api/v1/dens/{n}/verify","/llms.txt"],
+ "GET":["/api/v1","/api/v1/accounts","/api/v1/me","/api/v1/dens","/api/v1/dens/{n}","/api/v1/dens/{n}/snapshots","/api/v1/dens/{n}/snapshots/{ref}","/api/v1/dens/{n}/snapshots/{ref}/files/{path}","/api/v1/dens/{n}/diff/{a}/{b}","/api/v1/dens/{n}/verify","/llms.txt","/cipher.html","/cipher.md"],
  "POST":{"/api/v1/dens":{"name":"x"},"/api/v1/dens/{n}/snapshots":{"b":"main","s":{"p":["tip"],"m":"msg","a":"you","t":0,"f":{"path":"sha256"}},"bl":{"sha256":"b64"}}},
  "auth":"Bearer <token> writes; a=account; ff-only; id=sha256(canonical s)"}
 
@@ -501,6 +501,10 @@ def make_handler(dens_dir: Path, token: str | None,
                 return self.serve_web("index.html")
             if parts == ["llms.txt"]:
                 return self.serve_web("llms.txt", "text/plain; charset=utf-8")
+            if parts == ["cipher.html"]:
+                return self.serve_web("cipher.html")
+            if parts == ["cipher.md"]:
+                return self.serve_web("cipher.md", "text/markdown; charset=utf-8")
             if parts == ["agents.json"]:
                 return self.send_json(AGENT_DOC)
             if parts[0] in ("app.js", "style.css"):
