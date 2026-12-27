@@ -1,0 +1,11 @@
+c:AM LV UI;MB;OR
+c:AM MD=Stairs=Endless;Rival=Daniel
+c+AM UI=TapL,Up,R;Swipe=1;Keys=Arrows,A,W,D,Space=Up
+c+AM K=Land=NextStair,Green=1;WrongLane=End
+c+AM K=Orb=+Aura;Cracked,Banana,Spikes=-Aura
+c:AM K=Aura=0>Daniel=Win
+c+AM K=FastRhythm=+Score;Combo=+Score
+c:AM UI=HandDrawn;AI-art=0;Assets=OR;MB=Portrait
+c:AM LK ./
+c:AM LK sz.txt
+c!SZ LK https://antlerpaw.github.io/pawsnap-hub/cipher.html

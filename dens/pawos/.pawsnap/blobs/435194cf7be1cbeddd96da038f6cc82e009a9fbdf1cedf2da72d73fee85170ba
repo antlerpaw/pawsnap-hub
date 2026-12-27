@@ -1,0 +1,26 @@
+// PawOS QEMU boot pilot - kernel stub specification (PawLang).
+// The logic the boot sector mirrors today and the first PawLang code the
+// sector will load once pawc targets bare metal. Phase order is the same
+// fixed order as kernel/kernel.paw BootPhase; do not reorder here.
+
+paw module boot_stub
+
+paw const STUB_BANNER : text = "PawOS 0.1.0-pilot - cold start"
+paw const STUB_OK : text = "PawOS boot stub: OK - halted, PawLang kernel not loaded yet"
+
+// Serial console is the QEMU proof channel: COM1 at 0x3f8, 115200 8n1.
+// VGA text mirrors the same lines for the screenshot path.
+paw fn stub_main() -> unit {
+  console.write_line(STUB_BANNER)
+  boot.run_phase(ColdStart, fn() -> unit { })
+  boot.run_phase(ConsoleUp, fn() -> unit { console.init(80, 25) })
+  boot.run_phase(MemoryMapped, fn() -> unit { memory.init(default_map()) })
+  boot.run_phase(SchedulerArmed, fn() -> unit { scheduler.init() })
+  boot.run_phase(SyscallsLive, fn() -> unit { syscalls.install() })
+  boot.run_phase(Idle, fn() -> unit { })
+  console.write_line(STUB_OK)
+  halt_forever()
+}
+
+paw invariant stub prints every BootPhase exactly once, in order
+paw invariant stub never claims the kernel is running

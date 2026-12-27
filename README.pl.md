@@ -55,10 +55,10 @@ i serwowanych przez ten hub, odświeżonych do bieżącego HEAD
 | Nora | Źródło | Commity | Snapshoty | Bloby | Weryfikacja |
 |---|---|---|---|---|---|
 | pawnu | antlerpaw/pawnu | 5 | 5 | 17 | czysta |
-| aura-monster | antlerpaw/aura-monster | 3 | 3 | 9 | czysta |
+| aura-monster | antlerpaw/aura-monster | 7 | 7 | 14 | czysta |
 | pawsnap | antlerpaw/pawsnap | 19 | 19 | 49 | czysta |
 | paw-shell | antlerpaw/paw-shell | 2 | 2 | 13 | czysta |
-| pawos | antlerpaw/pawos | 2 | 2 | 32 | czysta |
+| pawos | antlerpaw/pawos | 4 | 4 | 43 | czysta |
 
 HEAD każdej nory porównano plik po pliku z jej HEAD w gicie: wszystkie
 śledzone pliki identyczne co do bajta, weryfikacja czysta, oryginalny
@@ -119,7 +119,7 @@ commitowany. `PAWSNAP_HUB_TOKEN` zostaje jako legacy token operatora.
 python3 -m unittest discover -s tests -v
 ```
 
-7 testów: migracja git-do-nory (historia, usunięcia, pliki binarne,
+14 testów: migracja git-do-nory (historia, usunięcia, pliki binarne,
 anonimizacja emaili), zmigrowana nora zweryfikowana i checkoutowana
 prawdziwym CLI `paw`, pełny flow agenta (utwórz, pushuj, czytaj,
 diff, weryfikuj), odrzucanie pushy (zły hash bloba, brak bloba,

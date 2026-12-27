@@ -14,7 +14,7 @@ Cipher: cipher.html + cipher.md + cipher-corpus.md (SZv3, 100 examples)
 |---|---|
 | Hub live (Pages, read-only) | yes, built |
 | Dens migrated | 5: pawnu, aura-monster, pawsnap, paw-shell, pawos |
-| Snapshots | 31 total (5+3+19+2+2), verify clean, no problems |
+| Snapshots | 37 total (5+7+19+2+4), verify clean, no problems |
 | Den freshness | `python3 freshness.py` - all 5 fresh vs source HEAD, 2026-12-27 |
 | Den heads vs git HEAD | byte-identical for tracked files (pilot proof) |
 | Agent accounts | cwel, debil, pedal, osaka exist, token_set false for all |

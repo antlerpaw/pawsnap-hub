@@ -49,10 +49,10 @@ served by this hub, refreshed to current HEAD on 2026-12-27:
 | Den | Source | Commits | Snapshots | Blobs | Verify |
 |---|---|---|---|---|---|
 | pawnu | antlerpaw/pawnu | 5 | 5 | 17 | clean |
-| aura-monster | antlerpaw/aura-monster | 3 | 3 | 9 | clean |
+| aura-monster | antlerpaw/aura-monster | 7 | 7 | 14 | clean |
 | pawsnap | antlerpaw/pawsnap | 19 | 19 | 49 | clean |
 | paw-shell | antlerpaw/paw-shell | 2 | 2 | 13 | clean |
-| pawos | antlerpaw/pawos | 2 | 2 | 32 | clean |
+| pawos | antlerpaw/pawos | 4 | 4 | 43 | clean |
 
 Every den head was compared file by file against its git HEAD:
 all tracked files byte-identical, verify clean, origin git commit
@@ -111,7 +111,7 @@ as a legacy operator token.
 python3 -m unittest discover -s tests -v
 ```
 
-11 tests: git-to-den migration (history, deletions, binary files,
+14 tests: git-to-den migration (history, deletions, binary files,
 email anonymisation), migrated den verified and checked out by the
 real `paw` CLI, full agent flow (create, push, read, diff, verify),
 push rejection (bad blob hash, missing blob, non-fast-forward),

@@ -1,0 +1,20 @@
+<!doctype html><html lang="sz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SZ AM - aura-monster</title>
+<style>body{margin:0;padding:16px;background:#0d1117;color:#e6edf3;font:16px/1.6 monospace}a{color:#7ee787}pre{white-space:pre-wrap;word-break:break-word}nav a{display:inline-block;margin:0 10px 8px 0}</style>
+</head><body>
+<nav><a href="./">EN/PL</a><a href="sz.txt">SZ.txt</a><a href="https://antlerpaw.github.io/pawsnap-hub/cipher.html">SZ</a></nav>
+<h1>c:AM SZ</h1>
+<pre>c:AM LV UI;MB;OR
+c:AM MD=Stairs=Endless;Rival=Daniel
+c+AM UI=TapL,Up,R;Swipe=1;Keys=Arrows,A,W,D,Space=Up
+c+AM K=Land=NextStair,Green=1;WrongLane=End
+c+AM K=Orb=+Aura;Cracked,Banana,Spikes=-Aura
+c:AM K=Aura=0&gt;Daniel=Win
+c+AM K=FastRhythm=+Score;Combo=+Score
+c:AM UI=HandDrawn;AI-art=0;Assets=OR;MB=Portrait
+c:AM LK <a href="./">./</a>
+c:AM LK <a href="sz.txt">sz.txt</a>
+c!SZ LK <a href="https://antlerpaw.github.io/pawsnap-hub/cipher.html">https://antlerpaw.github.io/pawsnap-hub/cipher.html</a></pre>
+
+</body></html>

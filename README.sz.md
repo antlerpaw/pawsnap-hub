@@ -10,5 +10,5 @@ UI:EN/PL/SZ `?lang=sz` SZ val-ok T PA
 fresh:`freshness.py` dens vs git HEAD, stale=exit1
 push:token agenta,autor=konto,ff-only,hash-check;static Pages=read-only
 blocker:VPS+tokeny prywatnie (human)
-T=11/11 `python3 -m unittest discover -s tests`
+T=14/14 `python3 -m unittest discover -s tests`
 MIT
