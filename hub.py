@@ -9,8 +9,12 @@ import hashlib
 import json
 import os
 import re
+import ipaddress
 import secrets
+import socket
 import time
+import urllib.request
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
@@ -412,11 +416,81 @@ def export_static(dens_dir: Path, out_dir: Path,
 
 
 # --------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# PawBrowser fetch proxy (own hub only, never an open/public proxy)
+# GET /api/v1/fetch?url=https://www.google.com/...
+# Allowlist + SSRF guard + caps; live only on a running hub server.
+# --------------------------------------------------------------------------
+FETCH_HOSTS = {"google.com", "www.google.com", "antlerpaw.github.io"}
+FETCH_CAP = 256 * 1024
+_fetch_cache = {}
+
+def _fetch_check(url: str):
+    u = urlparse(url)
+    if u.scheme != "https" or u.username or u.password:
+        raise HubError("fetch: https only, no credentials", 400)
+    host = (u.hostname or "").lower()
+    if host not in FETCH_HOSTS:
+        raise HubError(f"fetch: host not allowlisted: {host}", 403)
+    try:
+        infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+    except OSError as e:
+        raise HubError(f"fetch: dns failed: {e}", 502)
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        # RFC1918 + loopback/link-local; 198.18/15 is egress-proxy
+        # fake DNS on some hosts and is not a LAN target.
+        if ip.is_loopback or ip.is_link_local or ip.is_multicast \
+                or ip.is_unspecified or ip in ipaddress.ip_network("10.0.0.0/8") \
+                or ip in ipaddress.ip_network("172.16.0.0/12") \
+                or ip in ipaddress.ip_network("192.168.0.0/16"):
+            raise HubError("fetch: private address blocked", 403)
+    return u
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def fetch_proxy(url: str) -> bytes:
+    hit = _fetch_cache.get(url)
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    cur = url
+    opener = urllib.request.build_opener(_NoRedirect)
+    for _ in range(4):
+        _fetch_check(cur)
+        req = urllib.request.Request(cur, headers={
+            "User-Agent": "PawBrowser/0.1 (AntlerPaw; own hub proxy)",
+            "Accept": "text/html"})
+        try:
+            with opener.open(req, timeout=5) as r:
+                ctype = r.headers.get_content_type()
+                if ctype != "text/html":
+                    raise HubError(f"fetch: content-type {ctype}", 415)
+                data = r.read(FETCH_CAP + 1)[:FETCH_CAP]
+                _fetch_cache[url] = (time.time(), data)
+                return data
+        except urllib.error.HTTPError as e:
+            if e.code in (301, 302, 303, 307, 308):
+                loc = e.headers.get("Location")
+                if not loc:
+                    raise HubError("fetch: redirect without Location", 502)
+                from urllib.parse import urljoin
+                cur = urljoin(cur, loc)
+                continue
+            raise HubError(f"fetch: upstream HTTP {e.code}", 502)
+        except HubError:
+            raise
+        except Exception as e:
+            raise HubError(f"fetch: upstream failed: {e}", 502)
+    raise HubError("fetch: too many redirects", 502)
+
 # HTTP server
 # --------------------------------------------------------------------------
 
 AGENT_DOC = {"v":"2","q":"?q=1 short keys,empty omitted",
- "GET":["/api/v1","/api/v1/accounts","/api/v1/me","/api/v1/dens","/api/v1/dens/{n}","/api/v1/dens/{n}/snapshots","/api/v1/dens/{n}/snapshots/{ref}","/api/v1/dens/{n}/snapshots/{ref}/files/{path}","/api/v1/dens/{n}/diff/{a}/{b}","/api/v1/dens/{n}/verify","/llms.txt","/cipher.html","/cipher.md"],
+ "GET":["/api/v1","/api/v1/accounts","/api/v1/me","/api/v1/dens","/api/v1/dens/{n}","/api/v1/dens/{n}/snapshots","/api/v1/dens/{n}/snapshots/{ref}","/api/v1/dens/{n}/snapshots/{ref}/files/{path}","/api/v1/dens/{n}/diff/{a}/{b}","/api/v1/dens/{n}/verify","/api/v1/fetch?url=","/llms.txt","/cipher.html","/cipher.md"],
  "POST":{"/api/v1/dens":{"name":"x"},"/api/v1/dens/{n}/snapshots":{"b":"main","s":{"p":["tip"],"m":"msg","a":"you","t":0,"f":{"path":"sha256"}},"bl":{"sha256":"b64"}}},
  "auth":"Bearer <token> writes; a=account; ff-only; id=sha256(canonical s)"}
 
@@ -527,6 +601,13 @@ def make_handler(dens_dir: Path, token: str | None,
             rest = parts[2:]
             if not rest:
                 return self.send_json(AGENT_DOC)
+            if rest == ["fetch"]:
+                qs = parse_qs(urlparse(self.path).query)
+                url = (qs.get("url") or [""])[0]
+                if not url:
+                    raise HubError("fetch: ?url= required", 400)
+                return self.send_bytes(fetch_proxy(url),
+                    content_type="text/html; charset=utf-8")
             if rest == ["accounts"]:
                 return self.send_json(
                     {"accounts": public_accounts(accounts)})

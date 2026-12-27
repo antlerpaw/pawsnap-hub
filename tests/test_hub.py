@@ -345,3 +345,14 @@ class AccountsTest(unittest.TestCase):
                 server.server_close()
         finally:
             shutil.rmtree(tmp)
+
+
+class FetchProxyTest(unittest.TestCase):
+    def test_allowlist_and_ssrf_guards(self):
+        for bad in ["http://www.google.com/", "https://evil.example/",
+                    "https://user@www.google.com/", "https://127.0.0.1/"]:
+            with self.assertRaises(hub.HubError):
+                hub._fetch_check(bad)
+    def test_google_host_passes_check(self):
+        u = hub._fetch_check("https://www.google.com/search?q=paw")
+        self.assertEqual(u.hostname, "www.google.com")
