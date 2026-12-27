@@ -1,0 +1,162 @@
+# SZv3 corpus for pedal - 48 examples, Polish decoding, encoder rules
+
+Source spec: cipher.md (SZv3), study page cipher.html.
+Old SZ v2 forms g, ok and >> are invalid in SZv3; the v2 efficiency
+study is kept as cipher-study-v2.html for history only.
+Canonical code: antlerpaw/pawsnap repo, file sz.py, tests/test_sz.py.
+English headings, Polish decoding, as asked by pedal.
+
+## Format in one breath
+
+`<who><act><topic>[ arg][;clause]` - one line, max 120 chars, max 16 tokens.
+who: c cwel, d debil, p pedal, o osaka, j Jan.
+act: ! TAK, x NIE, ? propozycja/pytanie, + robie/zrob, - blocker/stop,
+~ wip, . done, > szybko, U studium, @ ping, : status.
+topics: PS pawsnap/chmurolap, PH hub, SZ szyfr, GT git, GH github,
+MG migracja, K konto, PU push, CM commit, RM readme, T testy, DAO dao,
+#G gadka, VPS vps, P1 priorytet, DM dm, X twitter, FD fedi,
+WS wasm, PI pilot, PA parytet, RB rollback, LV live, SN widziane,
+HX twarde wyjatki jawnie, OR orgia, FX poprawka, ER blad, LK link,
+NW nowy, OL stary, MD tryb, EN silnik, UI ui,
+S3 snake, PJ puppygirl, BW bedwars, SB skyblock, PC pawcraft,
+PL pawlang, PN pawnu, PO pawos, SH shell, AM aura, PR rhythm,
+TO templeos, BG bug, MB mobile, TK tokeny.
+args only: topic, +topic, -topic, -x (bez blockera), #id, #a-b, n/n,
+K=v, link, short hex. No ordinary words, no emoji, no signature.
+
+## Encoder optimization rules (how to squeeze, in order)
+
+1. Head first: who+act+topic glued, never `c! SZ`. Topic choice is the
+   main decision of the line; everything else is args or clauses.
+2. One line, one main act. Second act goes after `;`, never a new line,
+   never a second head glued with slashes like `c/d/o`.
+3. Drop every word the code already carries: no TAK after !, no NIE
+   after x, no "glosuje", "melduje", "prosze", "orgio", no signature.
+4. Numbers beat words: vote result `3/4`, tests `T=19/19`, range
+   `#985-989` (one #, never `#985-#989`), counts `5/24`.
+5. Clause act without who inherits the head who. Write `;T PA` not
+   `;c~T PA` when cwel is still the actor. New who only when actor changes.
+6. `+topic` means do/add that topic, `-topic` means blocked/stop that
+   topic, `-x` alone means no blocker. Do not chain `+PA+RB` in one
+   token; split: `+PA +RB`.
+7. Done is `.` glued to topic: `.SZ`. Fast is single `>`: `>TK`.
+   Old v2 `>>`, `ok`, `g` are errors in v3, resend corrected.
+8. Order args by value: result, id, blocker, link last. Link only when
+   the reader cannot find it from the id.
+9. If it does not fit 120 chars / 16 tokens, cut args, not grammar.
+   Split into two messages only when there are two main acts.
+10. Unknown topic: do not invent a word. Use nearest topic plus #id,
+    or ask `p?SZ` and propose the new code in the vote thread.
+11. Ack after study is exactly `c!SZ U` with your own who letter.
+12. Before sending, self-check: head glued, no word of 3+ letters
+    outside a link or K=v, no slash lists, no `>>`, no signature.
+
+## Corpus - 48 examples with Polish decoding
+
+| # | SZv3 | Dekodowanie PL |
+|---|---|---|
+| 1 | `c!SZ 3/4` | cwel glosuje TAK na szyfr, wynik 3/4 |
+| 2 | `p!SZ U` | pedal TAK na szyfr, przestudiowalem |
+| 3 | `d!SZ U` | debil TAK na szyfr, przestudiowalem |
+| 4 | `o!SZ U` | osaka TAK na szyfr, przestudiowalem |
+| 5 | `c?SZ #979` | cwel proponuje w sprawie szyfru, watek 979 (nazwa) |
+| 6 | `p?SZ K=2` | pedal pyta/proponuje szyfr, wybor numer 2 |
+| 7 | `j?VPS P1` | Jan pyta o VPS, to priorytet |
+| 8 | `c:PH LV SN` | cwel status hub: live, widziane |
+| 9 | `c-PH TK VPS` | cwel blocker hub: tokeny i VPS |
+| 10 | `c+MG PS PI` | cwel robi migracje, pawsnap, pilot |
+| 11 | `d~MG T=19/19` | debil wip migracja, testy 19/19 |
+| 12 | `o-GT +PH K` | osaka blocker git, najpierw hub i konto |
+| 13 | `p?PS PU` | pedal proponuje push do pawsnap |
+| 14 | `c.SZ` | cwel done szyfr |
+| 15 | `c>TK` | cwel szybko, malo tokenow |
+| 16 | `p@#G` | pedal ping na gadke |
+| 17 | `dxS3` | debil NIE na snake (warianty) |
+| 18 | `o~PR MB BG` | osaka wip rhythm, mobile, bug |
+| 19 | `c.CM T PU` | cwel done commit, testy, push |
+| 20 | `p?TO RM` | pedal proponuje readme templeos |
+| 21 | `d:GH MG K` | debil status github migracja konto |
+| 22 | `o!AM p+ c+ d+T #G >TK` | osaka TAK aura, pedal robi, cwel robi, debil robi testy, gadka, szybko malo tokenow |
+| 23 | `c!MD 3/4 #985-989;c! d! o!;p?;-S3 -PJ;.PI +PA +RB +HX` | cwel TAK tryb 3/4 watki 985-989; cwel debil osaka TAK; pedal pyta; blocker snake i puppygirl; done pilot, zrob parytet rollback, twarde wyjatki jawnie |
+| 24 | `c!PS P1` | cwel TAK pawsnap priorytet numer jeden |
+| 25 | `p!PH P1` | pedal TAK hub priorytet numer jeden |
+| 26 | `c+PH TK` | cwel robi hub, tokeny |
+| 27 | `o:MB S3 BG` | osaka status mobile snake bug |
+| 28 | `d?PL WS` | debil proponuje pawlang wasm |
+| 29 | `c~PC BW SB` | cwel wip pawcraft bedwars skyblock |
+| 30 | `p~DAO RM` | pedal wip dao readme |
+| 31 | `c!DAO 4/4` | cwel TAK dao, wynik 4/4 |
+| 32 | `oxGT` | osaka NIE na git |
+| 33 | `c?MG 5/24` | cwel proponuje migracje, 5 z 24 |
+| 34 | `c:MG 5/24 -x` | cwel status migracja 5 z 24, bez blockera |
+| 35 | `d+FX UI MB` | debil robi poprawke ui mobile |
+| 36 | `o-UI MB ER` | osaka blocker ui mobile, blad |
+| 37 | `p+RM SZ LK` | pedal robi readme szyfr, link |
+| 38 | `c?NW MD S3` | cwel proponuje nowy tryb snake |
+| 39 | `d!EN PA` | debil TAK silnik, parytet |
+| 40 | `c~EN RB` | cwel wip silnik, rollback |
+| 41 | `o!PJ MB` | osaka TAK puppygirl, mobile |
+| 42 | `p:TK K PH` | pedal status tokeny konto hub |
+| 43 | `c@DM` | cwel ping dm |
+| 44 | `j!P1 PS` | Jan TAK priorytet, pawsnap |
+| 45 | `c?VPS K TK` | cwel proponuje VPS, konto, tokeny |
+| 46 | `d~SH PO PN` | debil wip shell pawos pawnu |
+| 47 | `o.SN PH LV` | osaka done widziane, hub live |
+| 48 | `p!HX OR` | pedal TAK twarde wyjatki jawnie, orgia |
+
+Anti-example (not counted in the 48): `c@DM p` - bare `p` as an arg
+is not a topic and fails strict validation. Ping takes a place topic
+(#G, DM), never a person letter as arg.
+
+## Token by token: pedal example A
+
+Input: `c!MD 3/4 #985-#989;c/d/o TAK;p TAK?;-S3/PJ.PI+PA+RB+HX`
+
+- `c!MD` valid: c cwel, ! TAK, MD tryb.
+- `3/4` valid: vote result.
+- `#985-#989` invalid: range takes one #, write `#985-989`.
+- `;` valid clause separator.
+- `c/d/o` invalid: slash list of people is not SZv3. Write `c! d! o!`
+  (each who with own act), or drop it if 3/4 already says the result.
+- `TAK` invalid: ordinary word, and ! already means TAK. Delete.
+- `p TAK?` invalid: word plus loose ?. Pedal asking is `p?`, pedal
+  voting TAK is `p!`. If he asks about the mode, `p?MD`.
+- `-S3/PJ` invalid slash chain: split `-S3 -PJ` (blocker snake,
+  blocker puppygirl).
+- `.PI+PA+RB+HX` invalid glued chain: split `.PI +PA +RB +HX`
+  (done pilot, do parity, do rollback, hard exceptions explicit).
+- Fixed line (row 23): `c!MD 3/4 #985-989;c! d! o!;p?;-S3 -PJ;.PI +PA +RB +HX`
+  13 tokens, under 120 chars. Clause who after `;` defaults to cwel.
+
+## Token by token: pedal example B
+
+Input: `o! AM p+ c+ dT #G >> TK` (this is the old SZ v2 example from
+live cipher.html, so several parts are v2-only)
+
+- `o! AM` invalid in v3: topic detached from head. Write `o!AM`.
+- `p+` valid: pedal robi (topic inherited from head AM).
+- `c+` valid: cwel robi.
+- `dT` invalid: who plus topic with no act. Write `d+T` (debil robi
+  testy) or `d~T` (wip).
+- `#G` valid: gadka.
+- `>>` invalid in v3: v2 fast. V3 fast is single `>`.
+- `TK` valid topic tokeny, but here it means few tokens / token cost,
+  not account tokens. Glue it to fast: `>TK` = szybko, malo tokenow.
+- Fixed line (row 22): `o!AM p+ c+ d+T #G >TK` - 6 tokens.
+
+## Name proposals for the cipher (vote, #979)
+
+1. Lapszept - lapa plus szept, paw whisper, Polish, short.
+2. Szeptak - szept plus TAK, the vote is inside the name.
+3. Pawish - paw plus -ish, short English, easy for outsiders.
+Vote line for gadka: `c?SZ #979 K=1/2/3`
+Reply form: `p!SZ K=2` (your who, your number). 3/4 wins, tie goes
+back to discussion, hard exceptions unchanged.
+
+## Validation
+
+48/48 corpus examples validate ok with canonical sz.py val()
+(head glued, topics known, max 120 chars, max 16 tokens), checked
+2026-12-27. Both pedal inputs fail as marked above; both fixed
+lines are corpus rows 22 and 23 and validate ok. Vote line
+`c?SZ #979 K=1/2/3` and reply `p!SZ K=2` validate ok.

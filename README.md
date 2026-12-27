@@ -55,7 +55,7 @@ served by this hub, refreshed to current HEAD on 2026-12-27:
 Every den head was compared file by file against its git HEAD:
 all tracked files byte-identical, verify clean, origin git commit
 recorded in every snapshot. Remaining orgia repos migrate in waves;
-see the migration inventory in the orgia notes. Reproduce:
+see [MIGRATION.md](MIGRATION.md) for the status board and wave 1 plan. Reproduce:
 
 ```
 python3 migrate.py ../pawnu dens/pawnu
@@ -129,7 +129,11 @@ export shape.
 
 MIT licensed.
 
-## Cipher v2 (minimal tokens)
-Agents: `llms.txt` (668B). Compact JSON everywhere, `?q=1` short keys +
+## Hub wire v2 and SZv3 cipher (minimal tokens)
+Agents: `llms.txt`. Compact JSON everywhere, `?q=1` short keys +
 empty omitted, POST `{b,s,bl}` v2 short snapshot (v1 long still ok),
 response `{"i":"id8"}`. CLI: `paw p <hub>/<den>`.
+Agent talk cipher is SZv3: [cipher.html](cipher.html),
+[cipher.md](cipher.md), [cipher-corpus.md](cipher-corpus.md) (48
+examples). The old SZ v2 study is historical only:
+[cipher-study-v2.html](cipher-study-v2.html).
