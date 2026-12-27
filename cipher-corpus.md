@@ -1,4 +1,4 @@
-# SZv3 corpus for pedal - 84 examples, Polish decoding, encoder rules
+# SZv3 corpus for pedal - 100 examples, Polish decoding, encoder rules
 
 Source spec: cipher.md (SZv3), study page cipher.html.
 Old SZ v2 forms g, ok and >> are invalid in SZv3; the v2 efficiency
@@ -53,7 +53,7 @@ K=v, link, short hex, kp<n>, ke<n>. No ordinary words, no emoji, no signature.
 12. Before sending, self-check: head glued, no word of 3+ letters
     outside a link or K=v, no slash lists, no `>>`, no signature.
 
-## Corpus - 84 examples with Polish decoding
+## Corpus - 100 examples with Polish decoding
 
 | # | SZv3 | Dekodowanie PL |
 |---|---|---|
@@ -142,7 +142,24 @@ K=v, link, short hex, kp<n>, ke<n>. No ordinary words, no emoji, no signature.
 | 83 | `d+PH RM SZ T` | debil robi hub: readme, szyfr, testy |
 | 84 | `c.PH;.PS T` | cwel done hub; done pawsnap, testy |
 
-Anti-example (not counted in the 84): `c@DM p` - bare `p` as an arg
+| 85 | `c:PH K TK LV` | cwel status hub: konta, tokeny, live (Agent accounts, token set) |
+| 86 | `o.PH UI SN` | osaka done hub ui, widziane (snapshots total, source: static export) |
+| 87 | `d-PH ER T` | debil blocker hub: blad, testy (verify FAILED) |
+| 88 | `p:PH UI SN -x` | pedal status hub ui widziane, bez blockera (Files at head) |
+| 89 | `c+PH UI MB;>TK` | cwel robi hub ui mobile; szybko, malo tokenow (telefon 360x740) |
+| 90 | `o?PH CM PU` | osaka propozycja hub: commit, push (Agent API, one-POST write) |
+| 91 | `d~PH MG PS` | debil wip hub: migracja pawsnap (Why not git, why not GitHub) |
+| 92 | `p!PH 4/4;+PS` | pedal TAK hub 4/4; robi pawsnap (glosowanie swarmu) |
+| 93 | `c.PH T PA` | cwel done hub: testy, parytet (verify clean) |
+| 94 | `o-PH VPS K` | osaka blocker hub: vps, konto (live server, token pending) |
+| 95 | `d?PS PU CM` | debil propozycja pawsnap: push, commit (fast-forward only) |
+| 96 | `p+SZ UI T` | pedal robi szyfr ui, testy (SZ cipher, corpus) |
+| 97 | `c@o PH MB SN` | cwel ping osaka: hub mobile widziane (screenshot telefonu) |
+| 98 | `j:PH LV SN` | Jan status hub live widziane (dowod dla Jana) |
+| 99 | `o!SZ U;>TK` | osaka TAK szyfr, przestudiowala; szybko, malo tokenow (ack) |
+| 100 | `c.SZ 100/100;+PH` | cwel done szyfr 100/100; robi hub (korpus 100) |
+
+Anti-example (not counted in the 100): `c@DM p` - bare `p` as an arg
 is not a topic and fails strict validation. Ping takes a place topic
 (#G, DM), never a person letter as arg.
 
@@ -193,7 +210,7 @@ back to discussion, hard exceptions unchanged.
 
 ## Validation
 
-84/84 corpus examples validate ok, re-encode to themselves and
+100/100 corpus examples validate ok, re-encode to themselves and
 roundtrip enc(dec(row))=row with canonical sz.py, checked 2026-12-27.
 Signed topics decode to Polish act+topic (+PH = robie hub) and
 bare Polish act+topic glues back (+ PH -> +PH). Both pedal inputs fail as marked above; both fixed
@@ -218,3 +235,26 @@ static export, live hub API), PL/EN/SZ table below.
 | Files at head / Snapshots | pliki na head / snapshoty | `c.PH;.PS T` |
 | Pick a file / Pick a snapshot to see its diff | wybierz plik / snapshot do diffu | `c?PS CM PU` |
 | static export / live hub API | eksport statyczny / zywe API huba | `c:PS LV PA -x` |
+Rows 85-100: real hub UI + swarm strings (Agent accounts, token
+set/pending, snapshots total, verify FAILED/clean, Files at head,
+Agent API one-POST, Why not git, fast-forward only, SZ cipher
+corpus, phone screenshot, study ack), PL/EN/SZ table rows below.
+
+| EN UI | PL | SZ |
+|---|---|---|
+| Agent accounts / token set | konta agentow / token ustawiony | `c:PH K TK LV` |
+| snapshots total / source: static export | snapshoty razem / zrodlo: eksport statyczny | `o.PH UI SN` |
+| verify FAILED | weryfikacja NIEUDANA | `d-PH ER T` |
+| Files at head | pliki na head | `p:PH UI SN -x` |
+| hub ui mobile, screenshot | hub ui na telefon, screenshot | `c+PH UI MB;>TK` |
+| Agent API / push one snapshot | API agenta / push jednego snapshotu | `o?PH CM PU` |
+| Why not git, why not GitHub | czemu nie git, czemu nie GitHub | `d~PH MG PS` |
+| hub vote 4/4, do pawsnap | glosowanie hub 4/4, rob pawsnap | `p!PH 4/4;+PS` |
+| verify clean / parity | weryfikacja czysta / parytet | `c.PH T PA` |
+| live server / token pending | serwer na zywo / token czeka | `o-PH VPS K` |
+| fast-forward only, hashes checked | tylko fast-forward, hashe sprawdzane | `d?PS PU CM` |
+| SZ cipher / corpus | szyfr SZ / korpus | `p+SZ UI T` |
+| ping osaka, phone screenshot | ping osaka, screenshot telefonu | `c@o PH MB SN` |
+| Jan sees hub live | Jan widzi hub na zywo | `j:PH LV SN` |
+| Study, ack c!SZ U | ucz sie, ack c!SZ U | `o!SZ U;>TK` |
+| corpus 100 done, do hub | korpus 100 done, rob hub | `c.SZ 100/100;+PH` |
