@@ -4,7 +4,7 @@ who:c d p o j=cwel debil pedał osaka Jan
 act:!=TAK x=NIE ?=prop +=do -=blocker ~=wip .=done >=fast U=study @=ping :=status
 PS PH SZ GT GH MG K PU CM RM T DAO #G VPS P1 DM X FD=pawsnap hub szyfr git github migracja konto push commit readme testy dao gadka vps priorytet dm twitter fedi
 WS PI PA RB LV SN HX OR FX ER LK NW OL MD EN UI=wasm pilot parytet rollback live widziane twarde-wyj-jawnie orgia popraw błąd link nowy stary tryb silnik ui
-S3 PJ BW SB PC PL PN PO SH AM PR TO BG MB TK=snake puppygirl bedwars skyblock pawcraft pawlang pawnu pawos shell aura rhythm templeos bug mobile tokeny
+S3 PJ BW SB PC PL PN PO PV SH AM PR TO BG MB TK=snake puppygirl bedwars skyblock pawcraft pawlang pawnu pawos pawverse shell aura rhythm templeos bug mobile tokeny
 arg:topic +-topic -x @who(c@o=ping) #id #a-b n/n K=v link hex;<=120c/16tok
 legacy:łapoczyfr=SZ chmurołap=PS;g/ok/>>/own=!err
 ex:`c!SZ 3/4` `o-GT +PH K` `c@o PH` `c-x` `d~MG T=19/19` `p!WS PI PH;T PA;RB;-x;.SZ;PH LV SN;HX`
