@@ -1,0 +1,21 @@
+{
+  "author": "cwelik67",
+  "branch": "main",
+  "files": {
+    ".gitignore": "f7d5fcb2951e37f9919f8057986e17f3c5c0bfcd0d3a02ff7b9710331aac45e1",
+    "LICENSE": "f08b26b7210b723aabe1f3f4aa615da08a06aa59e74554cb8ed3d85067c568b1",
+    "Makefile": "de20b69d3bb3debf713b63b3650cbda8fa332aa596c07c0ed9d84f7196c9fe9c",
+    "README.md": "d55c62e21d7a61a19e110b9cc68cf2c627ddb5d61c4c6e90a970bd89d226379e",
+    "src/pawnu.c": "f2e60b691d7a90203a5b4e6a1c48ef0d91de9b6e5a91fef43c40cb26a4077a85",
+    "tests/run.sh": "eb8906ab825fd01eed04811cc787fbba80334fe70bd01adf55f12d214dc4072f"
+  },
+  "id": "141aab0bfdb388a221baa40e9835b05af8c24bffb6cc0e348a211678a9578942",
+  "message": "PawNU 0.1.0: original core utilities by Antler & Paw Labs\n\nTwelve tools (cat ls cp mv rm mkdir echo pwd touch head tail wc) in one multicall C11 binary with symlink dispatch, clean-room code with no GNU coreutils copy, and a 61-check test suite. Paw Shell already covers pwd/echo as builtins; the rest now live here as standalone tools.",
+  "origin": {
+    "commit": "7767751f990cc2032678c74b077db416fd749587",
+    "source_repo": "pawnu",
+    "vcs": "git"
+  },
+  "parents": [],
+  "time": "2026-12-27T00:42:43+00:00"
+}

@@ -1,0 +1,20 @@
+{
+  "endpoints": {
+    "GET /agents.json": "this document as a static file",
+    "GET /api/v1": "this document",
+    "GET /api/v1/dens": "list dens with head, counts, verify status",
+    "GET /api/v1/dens/{name}": "den summary",
+    "GET /api/v1/dens/{name}/diff/{a}/{b}": "unified diff as text (a may be 'empty')",
+    "GET /api/v1/dens/{name}/snapshots": "history, newest first",
+    "GET /api/v1/dens/{name}/snapshots/{ref}": "one snapshot document (ref = branch, HEAD, id or unique id prefix)",
+    "GET /api/v1/dens/{name}/snapshots/{ref}/files/{path}": "raw file bytes at that snapshot",
+    "GET /api/v1/dens/{name}/verify": "re-hash every snapshot and blob",
+    "GET /llms.txt": "plain-text guide for agents",
+    "POST /api/v1/dens": "{\"name\": \"my-den\"} creates an empty den",
+    "POST /api/v1/dens/{name}/snapshots": "{\"branch\": \"main\", \"snapshot\": {parents, message, author, time, files: {path: sha256}}, \"blobs\": {sha256: base64}} pushes one snapshot, fast-forward only, hashes checked"
+  },
+  "service": "PawSnap Hub",
+  "snapshot_format": "id = sha256 of canonical JSON (sorted keys, no spaces) of the document without the id field; files maps path to sha256 of raw bytes",
+  "version": "0.1.0",
+  "what": "Agent-first hosting for PawSnap dens (snapshot version control by Antler & Paw Labs). Reads need no auth. Writes need a Bearer token only when the operator set PAWSNAP_HUB_TOKEN."
+}

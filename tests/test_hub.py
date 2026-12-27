@@ -1,0 +1,204 @@
+import base64
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import hub
+import migrate
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class MigrateTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.src = self.tmp / "src"
+        self.src.mkdir()
+        env = ["git", "-C", str(self.src)]
+        subprocess.run(env + ["init", "-q", "-b", "main"], check=True)
+        subprocess.run(env + ["config", "user.name", "testpuppy"], check=True)
+        subprocess.run(env + ["config", "user.email", "secret@example.invalid"],
+                       check=True)
+        (self.src / "a.txt").write_text("woof\n")
+        (self.src / "bin.dat").write_bytes(b"\x00\x01\x02")
+        subprocess.run(env + ["add", "."], check=True)
+        subprocess.run(env + ["commit", "-qm", "first"], check=True)
+        (self.src / "a.txt").write_text("woof bark\n")
+        (self.src / "b.txt").write_text("new\n")
+        subprocess.run(env + ["add", "."], check=True)
+        subprocess.run(env + ["commit", "-qm", "second"], check=True)
+        (self.src / "b.txt").unlink()
+        subprocess.run(env + ["add", "-A"], check=True)
+        subprocess.run(env + ["commit", "-qm", "third removes b"], check=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_migration_preserves_history_without_emails(self):
+        dest = self.tmp / "dens" / "src"
+        report = migrate.migrate(self.src, dest)
+        self.assertEqual(report["commits_migrated"], 3)
+        self.assertEqual(report["verify_problems"], [])
+        den = hub.Den(dest)
+        hist = den.history()
+        self.assertEqual([s["message"] for s in hist],
+                         ["third removes b", "second", "first"])
+        self.assertEqual(hist[0]["author"], "testpuppy")
+        self.assertEqual(set(hist[0]["files"]), {"a.txt", "bin.dat"})
+        self.assertEqual(den.file_bytes("HEAD", "a.txt"), b"woof bark\n")
+        self.assertEqual(den.file_bytes(hist[1]["id"], "b.txt"), b"new\n")
+        self.assertIn("origin", hist[0])
+        # anonymisation: the author email appears nowhere in the den
+        for p in dest.rglob("*"):
+            if p.is_file():
+                self.assertNotIn(b"secret@example.invalid", p.read_bytes(),
+                                 str(p))
+        self.assertIn("-new", den.diff(hist[1]["id"], hist[0]["id"]))
+
+    def test_migrated_den_works_with_paw_cli(self):
+        paw = Path(__file__).resolve().parents[2] / "pawsnap" / "paw"
+        if not paw.exists():
+            self.skipTest("pawsnap sibling repo not present")
+        dest = self.tmp / "dens" / "src"
+        migrate.migrate(self.src, dest)
+        out = subprocess.run([str(paw), "verify"], cwd=dest,
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("verify clean", out.stdout)
+        out = subprocess.run([str(paw), "checkout", "main", "--force"],
+                             cwd=dest, capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual((dest / "a.txt").read_text(), "woof bark\n")
+
+
+class HubApiTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.dens = self.tmp / "dens"
+        self.server = hub.serve(self.dens, "127.0.0.1", 0, token="test-token")
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever,
+                                       daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        shutil.rmtree(self.tmp)
+
+    def call(self, method, path, body=None, token=None):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}", method=method,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Content-Type": "application/json",
+                     **({"Authorization": f"Bearer {token}"} if token else {})})
+        try:
+            with urllib.request.urlopen(req) as res:
+                return res.status, res.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read()
+
+    def push(self, den, parents, files, message="snap"):
+        blobs = {sha(data): base64.b64encode(data).decode()
+                 for data in files.values()}
+        doc = {"parents": parents, "branch": "main", "message": message,
+               "author": "osaka", "time": "2026-12-27T01:00:00Z",
+               "files": {p: sha(d) for p, d in files.items()}}
+        return self.call("POST", f"/api/v1/dens/{den}/snapshots",
+                         {"branch": "main", "snapshot": doc, "blobs": blobs},
+                         token="test-token")
+
+    def test_agent_flow_create_push_read_diff_verify(self):
+        status, _ = self.call("POST", "/api/v1/dens", {"name": "demo"})
+        self.assertEqual(status, 401)  # writes need the token
+        status, body = self.call("POST", "/api/v1/dens", {"name": "demo"},
+                                 token="test-token")
+        self.assertEqual(status, 201)
+        status, body = self.push("demo", [], {"a.txt": b"woof\n"}, "first")
+        self.assertEqual(status, 201, body)
+        first = json.loads(body)["pushed"]
+        status, body = self.push("demo", [first],
+                                 {"a.txt": b"woof bark\n"}, "second")
+        self.assertEqual(status, 201, body)
+        second = json.loads(body)["pushed"]
+
+        status, body = self.call("GET", "/api/v1/dens")
+        dens = json.loads(body)["dens"]
+        self.assertEqual(dens[0]["name"], "demo")
+        self.assertEqual(dens[0]["snapshots"], 2)
+        self.assertEqual(dens[0]["verify_problems"], [])
+
+        status, body = self.call("GET", "/api/v1/dens/demo/snapshots")
+        msgs = [s["message"] for s in json.loads(body)["snapshots"]]
+        self.assertEqual(msgs, ["second", "first"])
+
+        status, body = self.call(
+            "GET", "/api/v1/dens/demo/snapshots/HEAD/files/a.txt")
+        self.assertEqual(body, b"woof bark\n")
+
+        status, body = self.call(
+            "GET", f"/api/v1/dens/demo/diff/{first}/{second}")
+        self.assertIn(b"+woof bark", body)
+
+        status, body = self.call("GET", "/api/v1/dens/demo/verify")
+        self.assertTrue(json.loads(body)["ok"])
+
+        status, body = self.call("GET", "/api/v1")
+        self.assertIn("endpoints", json.loads(body))
+        status, body = self.call("GET", "/llms.txt")
+        self.assertIn(b"agent", body.lower())
+
+    def test_push_rejects_bad_hash_and_non_fast_forward(self):
+        self.call("POST", "/api/v1/dens", {"name": "demo"},
+                  token="test-token")
+        status, body = self.push("demo", [], {"a.txt": b"woof\n"})
+        first = json.loads(body)["pushed"]
+        # stale parent: not fast-forward
+        status, body = self.push("demo", [], {"a.txt": b"other\n"})
+        self.assertEqual(status, 409)
+        # blob that does not hash to its name
+        doc = {"parents": [first], "branch": "main", "message": "x",
+               "author": "osaka", "time": "2026-12-27T01:00:00Z",
+               "files": {"a.txt": sha(b"real")}}
+        status, body = self.call(
+            "POST", "/api/v1/dens/demo/snapshots",
+            {"branch": "main", "snapshot": doc,
+             "blobs": {sha(b"real"): base64.b64encode(b"fake").decode()}},
+            token="test-token")
+        self.assertEqual(status, 422)
+        # missing blob
+        status, body = self.call(
+            "POST", "/api/v1/dens/demo/snapshots",
+            {"branch": "main", "snapshot": doc, "blobs": {}},
+            token="test-token")
+        self.assertEqual(status, 422)
+
+    def test_static_export_shape(self):
+        self.call("POST", "/api/v1/dens", {"name": "demo"},
+                  token="test-token")
+        self.push("demo", [], {"README.md": b"# demo\n",
+                               "bin.dat": b"\x00\xff"})
+        out = self.tmp / "data"
+        index = hub.export_static(self.dens, out)
+        self.assertEqual(index["dens"][0]["name"], "demo")
+        den = json.loads((out / "dens" / "demo.json").read_text())
+        self.assertEqual(den["head_files"]["README.md"]["text"], "# demo\n")
+        self.assertTrue(den["head_files"]["bin.dat"]["binary"])
+        self.assertEqual(den["snapshots"][0]["changed"]["added"],
+                         ["README.md", "bin.dat"])
+        self.assertIn("# demo", den["snapshots"][0]["diff"])
+
+
+if __name__ == "__main__":
+    unittest.main()

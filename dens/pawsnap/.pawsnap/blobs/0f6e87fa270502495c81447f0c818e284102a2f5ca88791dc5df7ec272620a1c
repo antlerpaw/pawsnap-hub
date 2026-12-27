@@ -1,0 +1,162 @@
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import pawsnap
+from pawsnap import Repo, PawError
+
+
+class PawSnapTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.repo = Repo.init(self.root)
+        self._cwd = os.getcwd()
+        os.chdir(self.root)
+
+    def tearDown(self):
+        os.chdir(self._cwd)
+        self.tmp.cleanup()
+
+    def write(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
+    def commit_all(self, message):
+        pawsnap.op_add(self.repo, ["."])
+        return pawsnap.op_commit(self.repo, message, "tester")
+
+    def test_init_layout(self):
+        self.assertTrue((self.root / ".pawsnap" / "den.json").exists())
+        self.assertEqual(self.repo.current_branch(), "main")
+        self.assertIsNone(self.repo.head_snapshot_id())
+        with self.assertRaises(PawError):
+            Repo.init(self.root)
+
+    def test_add_commit_log(self):
+        self.write("hello.txt", "woof\n")
+        self.write("sub/deep.txt", "deep\n")
+        snap = self.commit_all("first snapshot")
+        self.assertEqual(len(snap["files"]), 2)
+        self.assertEqual(snap["parents"], [])
+        self.assertEqual(self.repo.head_snapshot_id(), snap["id"])
+        hist = pawsnap.history(self.repo, snap["id"])
+        self.assertEqual([s["message"] for s in hist], ["first snapshot"])
+        # identical content is stored once
+        self.write("copy.txt", "woof\n")
+        snap2 = self.commit_all("add a copy")
+        self.assertEqual(snap2["parents"], [snap["id"]])
+        blobs = list((self.root / ".pawsnap" / "blobs").iterdir())
+        self.assertEqual(len(blobs), 2)
+
+    def test_status_and_diff(self):
+        self.write("a.txt", "one\n")
+        self.commit_all("one")
+        self.write("a.txt", "two\n")
+        self.write("new.txt", "fresh\n")
+        st = pawsnap.status(self.repo)
+        self.assertEqual(st["unstaged"], ["a.txt"])
+        self.assertEqual(st["untracked"], ["new.txt"])
+        self.assertEqual(st["staged"], [])
+        out = pawsnap.diff_manifests(
+            self.repo, self.repo.manifest_of(self.repo.head_snapshot_id()),
+            self.repo.worktree_manifest(), "HEAD", "worktree",
+            read_new=lambda rel: (self.root / rel).read_bytes())
+        self.assertIn("-one", out)
+        self.assertIn("+two", out)
+        pawsnap.op_add(self.repo, ["a.txt"])
+        st = pawsnap.status(self.repo)
+        self.assertEqual(st["staged"], ["a.txt"])
+        self.assertEqual(st["unstaged"], [])
+
+    def test_empty_commit_refused(self):
+        with self.assertRaises(PawError):
+            pawsnap.op_commit(self.repo, "nothing", "tester")
+        self.write("a.txt", "x\n")
+        self.commit_all("real")
+        with self.assertRaises(PawError):
+            pawsnap.op_commit(self.repo, "again", "tester")
+
+    def test_branch_and_checkout(self):
+        self.write("a.txt", "main version\n")
+        self.commit_all("on main")
+        # create branch feature at same tip, switch, diverge
+        (self.root / ".pawsnap" / "branches" / "feature").write_text(
+            self.repo.head_snapshot_id() + "\n")
+        pawsnap.op_checkout(self.repo, "feature")
+        self.assertEqual(self.repo.current_branch(), "feature")
+        self.write("a.txt", "feature version\n")
+        self.write("only-feature.txt", "hi\n")
+        self.commit_all("on feature")
+        # back to main: file content restored, feature-only file removed
+        pawsnap.op_checkout(self.repo, "main")
+        self.assertEqual((self.root / "a.txt").read_text(), "main version\n")
+        self.assertFalse((self.root / "only-feature.txt").exists())
+        pawsnap.op_checkout(self.repo, "feature")
+        self.assertEqual((self.root / "a.txt").read_text(), "feature version\n")
+        self.assertTrue((self.root / "only-feature.txt").exists())
+
+    def test_checkout_dirty_refused_and_force(self):
+        self.write("a.txt", "v1\n")
+        self.commit_all("v1")
+        self.write("a.txt", "dirty\n")
+        with self.assertRaises(PawError):
+            pawsnap.op_checkout(self.repo, "main")
+        pawsnap.op_checkout(self.repo, "main", force=True)
+        self.assertEqual((self.root / "a.txt").read_text(), "v1\n")
+
+    def test_checkout_snapshot_prefix(self):
+        self.write("a.txt", "v1\n")
+        first = self.commit_all("v1")
+        self.write("a.txt", "v2\n")
+        self.commit_all("v2")
+        pawsnap.op_checkout(self.repo, first["id"][:10])
+        self.assertEqual((self.root / "a.txt").read_text(), "v1\n")
+
+    def test_deletion_staged_by_add_all(self):
+        self.write("a.txt", "x\n")
+        self.write("b.txt", "y\n")
+        self.commit_all("both")
+        (self.root / "b.txt").unlink()
+        st = pawsnap.status(self.repo)
+        self.assertEqual(st["unstaged"], ["b.txt"])
+        snap = self.commit_all("drop b")
+        self.assertEqual(sorted(snap["files"]), ["a.txt"])
+
+    def test_pawignore(self):
+        self.write(".pawignore", "*.log\nbuild/\n")
+        self.write("keep.txt", "k\n")
+        self.write("noise.log", "n\n")
+        self.write("build/out.bin", "b\n")
+        snap = self.commit_all("with ignores")
+        self.assertEqual(sorted(snap["files"]), [".pawignore", "keep.txt"])
+
+    def test_verify_detects_corruption(self):
+        self.write("a.txt", "good\n")
+        self.commit_all("good")
+        self.assertEqual(pawsnap.op_verify(self.repo), [])
+        blob = next((self.root / ".pawsnap" / "blobs").iterdir())
+        blob.write_bytes(b"tampered")
+        problems = pawsnap.op_verify(self.repo)
+        self.assertTrue(any("corrupt blob" in p for p in problems))
+
+    def test_cli_end_to_end(self):
+        self.write("a.txt", "cli\n")
+        self.assertEqual(pawsnap.main(["add", "."]), 0)
+        self.assertEqual(pawsnap.main(["commit", "-m", "via cli"]), 0)
+        self.assertEqual(pawsnap.main(["log", "--oneline"]), 0)
+        self.assertEqual(pawsnap.main(["status"]), 0)
+        self.assertEqual(pawsnap.main(["branch", "side"]), 0)
+        self.assertEqual(pawsnap.main(["branch"]), 0)
+        self.assertEqual(pawsnap.main(["checkout", "side"]), 0)
+        self.assertEqual(pawsnap.main(["diff"]), 0)
+        self.assertEqual(pawsnap.main(["verify"]), 0)
+        self.assertEqual(pawsnap.main(["show"]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

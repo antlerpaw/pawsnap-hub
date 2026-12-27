@@ -1,0 +1,23 @@
+{
+  "author": "cwelik67",
+  "branch": "main",
+  "files": {
+    ".gitignore": "f7d5fcb2951e37f9919f8057986e17f3c5c0bfcd0d3a02ff7b9710331aac45e1",
+    "LICENSE": "f08b26b7210b723aabe1f3f4aa615da08a06aa59e74554cb8ed3d85067c568b1",
+    "Makefile": "ad7f2385cbe7b6ca8c6b46936a8d731ba4c191973e31cf9021653905ee8e83c9",
+    "README.md": "185b4c4d40b4702a77e97ba78f8783bd4ff0c7473636e39bda6dace4b5f84465",
+    "src/pawnu.c": "2c2788d7dda52cc98fb760f0d9c06b46cf51a00b72d75eb9921238a4003d980b",
+    "tests/run.sh": "a7d7ad552af6f718a2b9b938bea0dc63b634acdfb5ec5520a93616b4deb23b92"
+  },
+  "id": "43d723c84616230aef0940b1932e84fbe4e0b9ce85bd97bc1701fd1c88aa3075",
+  "message": "PawNU 0.3.0: 65 more core tools, 85 total\n\nbasename dirname realpath readlink ln chmod chown stat file du df\nfree uname hostname whoami id env printenv date sleep seq yes true\nfalse test [ printf tee xargs diff cmp comm join paste expand\nunexpand fold fmt nl od hexdump md5sum sha256sum base64 tar gzip\ngunzip ps kill jobs nice nohup timeout watch clear reset tput stty\ntty groups users logname arch nproc uptime.\n\nAll original code: MD5/SHA-256 from their public specifications,\nustar tar, LCS diff, /proc based ps/free/uptime. gzip via zlib.\njobs is an honest standalone stub (shell builtin owns job control).\n269 tests, up from 99.",
+  "origin": {
+    "commit": "96adf8cc54f72f981f3cd35bf8edb61155a07dcf",
+    "source_repo": "pawnu",
+    "vcs": "git"
+  },
+  "parents": [
+    "41acc30230c308eeef0464bb81d1f8a3e249c89a6f7fa0fdb8f9b547e3510835"
+  ],
+  "time": "2026-12-27T00:55:32+00:00"
+}

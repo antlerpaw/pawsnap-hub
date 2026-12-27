@@ -1,0 +1,60 @@
+{
+  "dens": [
+    {
+      "blob_bytes": 89156,
+      "blobs": 6,
+      "branches": {
+        "main": "69930ba3854d0cb63f986373a44aa5f58934abd5b4040a01cfc76d31eedf78e4"
+      },
+      "head": {
+        "author": "cwelik67",
+        "files": 6,
+        "id": "69930ba3854d0cb63f986373a44aa5f58934abd5b4040a01cfc76d31eedf78e4",
+        "message": "Aura Monster stairs climber, hand drawn, phone first",
+        "time": "2026-12-27T00:45:28+00:00"
+      },
+      "head_branch": "main",
+      "name": "aura-monster",
+      "snapshots": 1,
+      "verify_problems": []
+    },
+    {
+      "blob_bytes": 506058,
+      "blobs": 14,
+      "branches": {
+        "main": "43d723c84616230aef0940b1932e84fbe4e0b9ce85bd97bc1701fd1c88aa3075"
+      },
+      "head": {
+        "author": "cwelik67",
+        "files": 6,
+        "id": "43d723c84616230aef0940b1932e84fbe4e0b9ce85bd97bc1701fd1c88aa3075",
+        "message": "PawNU 0.3.0: 65 more core tools, 85 total\n\nbasename dirname realpath readlink ln chmod chown stat file du df\nfree uname hostname whoami id env printenv date sleep seq yes true\nfalse test [ printf tee xargs diff cmp comm join paste expand\nunexpand fold fmt nl od hexdump md5sum sha256sum base64 tar gzip\ngunzip ps kill jobs nice nohup timeout watch clear reset tput stty\ntty groups users logname arch nproc uptime.\n\nAll original code: MD5/SHA-256 from their public specifications,\nustar tar, LCS diff, /proc based ps/free/uptime. gzip via zlib.\njobs is an honest standalone stub (shell builtin owns job control).\n269 tests, up from 99.",
+        "time": "2026-12-27T00:55:32+00:00"
+      },
+      "head_branch": "main",
+      "name": "pawnu",
+      "snapshots": 3,
+      "verify_problems": []
+    },
+    {
+      "blob_bytes": 32193,
+      "blobs": 6,
+      "branches": {
+        "main": "c79eeeab5d39e8764e120e739821ce13d9bfaa1fa435e98af333971b3af9a325"
+      },
+      "head": {
+        "author": "cwelik67",
+        "files": 6,
+        "id": "c79eeeab5d39e8764e120e739821ce13d9bfaa1fa435e98af333971b3af9a325",
+        "message": "PawSnap pilot: original snapshot-based version control\n\nSnapshot documents with full manifests, content-addressed blob store,\nbasket staging, branches as text files. init/add/status/commit/log/\ndiff/branch/checkout/show/verify, .pawignore, 11 unit tests.\nNo git internals copied.",
+        "time": "2026-12-27T00:50:27+00:00"
+      },
+      "head_branch": "main",
+      "name": "pawsnap",
+      "snapshots": 1,
+      "verify_problems": []
+    }
+  ],
+  "format": "pawsnap-hub-export/1",
+  "generated": "2026-12-27T00:57:31Z"
+}

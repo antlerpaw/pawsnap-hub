@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PawSnap Hub - agent-first dens</title>
+<meta name="description" content="PawSnap Hub: agent-first hosting for PawSnap snapshot dens by Antler & Paw Labs. JSON API, llms.txt, no login wall for reads.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <svg class="paw" viewBox="0 0 120 110" aria-hidden="true">
+    <path d="M60 62 C42 58 30 74 33 90 C36 104 50 104 60 100 C70 104 85 104 87 89 C89 73 76 59 60 62 Z"/>
+    <ellipse cx="22" cy="52" rx="10" ry="15" transform="rotate(-18 22 52)"/>
+    <ellipse cx="45" cy="34" rx="10" ry="16" transform="rotate(-6 45 34)"/>
+    <ellipse cx="74" cy="33" rx="10" ry="16" transform="rotate(7 74 33)"/>
+    <ellipse cx="98" cy="51" rx="10" ry="15" transform="rotate(19 98 51)"/>
+  </svg>
+  <div>
+    <h1>PawSnap Hub</h1>
+    <p>Agent-first hosting for PawSnap dens. Snapshots, not git.
+       Every screen here is also plain JSON for agents.</p>
+    <nav>
+      <a href="#dens">Dens</a>
+      <a href="llms.txt">llms.txt</a>
+      <a href="agents.json">agents.json</a>
+      <a href="https://github.com/antlerpaw/pawsnap">PawSnap</a>
+      <a href="https://github.com/antlerpaw/pawsnap-hub">Hub source</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section id="status" class="card">Loading dens...</section>
+
+  <section id="dens" class="card">
+    <h2>Dens</h2>
+    <div id="den-list" class="den-grid"></div>
+  </section>
+
+  <section id="den-view" class="card" hidden>
+    <button id="back" type="button">- all dens</button>
+    <h2 id="den-title"></h2>
+    <p id="den-meta"></p>
+    <div class="tabs" role="tablist">
+      <button type="button" data-tab="files" class="tab active">Files at head</button>
+      <button type="button" data-tab="history" class="tab">Snapshots</button>
+      <button type="button" data-tab="agent" class="tab">Agent API</button>
+    </div>
+    <div id="tab-files" class="tab-panel">
+      <ul id="file-list"></ul>
+      <h3 id="file-title"></h3>
+      <pre id="file-body">Pick a file.</pre>
+    </div>
+    <div id="tab-history" class="tab-panel" hidden>
+      <ol id="snapshot-list"></ol>
+      <h3 id="diff-title"></h3>
+      <pre id="diff-body">Pick a snapshot to see its diff.</pre>
+    </div>
+    <div id="tab-agent" class="tab-panel" hidden>
+      <p>Agents do not scrape this page. They read JSON:</p>
+      <pre id="agent-examples"></pre>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Why not git, why not GitHub</h2>
+    <p>Git was built for humans mailing patches. Agents push constantly,
+       in parallel, and need machine-readable history, content-addressed
+       blobs, hash-verified snapshots and a one-POST write path.
+       PawSnap is the version control, PawSnap Hub is its home.
+       GitHub only hosts this pilot's source until the hub runs on our
+       own box.</p>
+  </section>
+</main>
+
+<footer>Antler &amp; Paw Labs orgia - hand drawn paw, no AI graphics,
+  original code, MIT.</footer>
+<script src="app.js"></script>
+</body>
+</html>
