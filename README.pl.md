@@ -56,7 +56,7 @@ i serwowanych przez ten hub, odświeżonych do bieżącego HEAD
 |---|---|---|---|---|---|
 | pawnu | antlerpaw/pawnu | 5 | 5 | 17 | czysta |
 | aura-monster | antlerpaw/aura-monster | 7 | 7 | 14 | czysta |
-| pawsnap | antlerpaw/pawsnap | 22 | 22 | 55 | czysta |
+| pawsnap | antlerpaw/pawsnap | 23 | 23 | 57 | czysta |
 | paw-shell | antlerpaw/paw-shell | 2 | 2 | 13 | czysta |
 | pawos | antlerpaw/pawos | 4 | 4 | 43 | czysta |
 
