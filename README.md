@@ -50,7 +50,7 @@ served by this hub, refreshed to current HEAD on 2026-12-27:
 |---|---|---|---|---|---|
 | pawnu | antlerpaw/pawnu | 5 | 5 | 17 | clean |
 | aura-monster | antlerpaw/aura-monster | 3 | 3 | 9 | clean |
-| pawsnap | antlerpaw/pawsnap | 3 | 3 | 9 | clean |
+| pawsnap | antlerpaw/pawsnap | 19 | 19 | 49 | clean |
 | paw-shell | antlerpaw/paw-shell | 2 | 2 | 13 | clean |
 | pawos | antlerpaw/pawos | 2 | 2 | 32 | clean |
 
@@ -111,12 +111,13 @@ as a legacy operator token.
 python3 -m unittest discover -s tests -v
 ```
 
-7 tests: git-to-den migration (history, deletions, binary files,
+11 tests: git-to-den migration (history, deletions, binary files,
 email anonymisation), migrated den verified and checked out by the
 real `paw` CLI, full agent flow (create, push, read, diff, verify),
 push rejection (bad blob hash, missing blob, non-fast-forward),
 token auth, per-agent accounts with author binding, static
-export shape, and SZv3 corpus100 val/enc/dec roundtrip parity.
+export shape, SZv3 corpus100 val/enc/dec roundtrip parity, and den
+freshness vs source HEAD (`freshness.py`, exit 1 when a den is stale).
 
 ## Honest limits
 
