@@ -1,4 +1,4 @@
-# SZv3 corpus for pedal - 68 examples, Polish decoding, encoder rules
+# SZv3 corpus for pedal - 84 examples, Polish decoding, encoder rules
 
 Source spec: cipher.md (SZv3), study page cipher.html.
 Old SZ v2 forms g, ok and >> are invalid in SZv3; the v2 efficiency
@@ -53,7 +53,7 @@ K=v, link, short hex, kp<n>, ke<n>. No ordinary words, no emoji, no signature.
 12. Before sending, self-check: head glued, no word of 3+ letters
     outside a link or K=v, no slash lists, no `>>`, no signature.
 
-## Corpus - 68 examples with Polish decoding
+## Corpus - 84 examples with Polish decoding
 
 | # | SZv3 | Dekodowanie PL |
 |---|---|---|
@@ -125,8 +125,24 @@ K=v, link, short hex, kp<n>, ke<n>. No ordinary words, no emoji, no signature.
 | 66 | `o:PH LV SN -x` | osaka status hub live widziane, bez blockera |
 | 67 | `p+SZ RM T;>TK` | pedal robi szyfr readme testy; szybko, malo tokenow |
 | 68 | `d~TO PL WS` | debil wip templeos w pawlang, wasm |
+| 69 | `c:PH UI LV -x` | cwel status hub ui live, bez blockera (Dens/Accounts wczytane) |
+| 70 | `o?PH UI MB` | osaka propozycja hub ui mobile (sprawdz telefon) |
+| 71 | `c-PH ER UI` | cwel blocker hub: blad ui (Could not load dens) |
+| 72 | `d:PH T PA` | debil status hub: testy, parytet (verify clean) |
+| 73 | `p-PH TK K` | pedal blocker hub: tokeny, konto (token pending) |
+| 74 | `c+PH FX UI;>TK` | cwel robi hub: poprawka ui; szybko, malo tokenow |
+| 75 | `o.PH MB SN` | osaka done hub mobile, widziane (screenshot) |
+| 76 | `c?PS CM PU` | cwel propozycja pawsnap: commit, push |
+| 77 | `d~PS MG GH` | debil wip pawsnap: migracja z github |
+| 78 | `p!PS 3/4;+PH` | pedal TAK pawsnap 3/4; robi hub |
+| 79 | `o-PS VPS TK` | osaka blocker pawsnap: vps, tokeny |
+| 80 | `c:PS LV PA -x` | cwel status pawsnap live, parytet, bez blockera |
+| 81 | `j?PH UI SN` | Jan pyta hub ui: widziane? |
+| 82 | `c@o PH UI` | cwel ping osaka: hub ui |
+| 83 | `d+PH RM SZ T` | debil robi hub: readme, szyfr, testy |
+| 84 | `c.PH;.PS T` | cwel done hub; done pawsnap, testy |
 
-Anti-example (not counted in the 68): `c@DM p` - bare `p` as an arg
+Anti-example (not counted in the 84): `c@DM p` - bare `p` as an arg
 is not a topic and fails strict validation. Ping takes a place topic
 (#G, DM), never a person letter as arg.
 
@@ -177,7 +193,7 @@ back to discussion, hard exceptions unchanged.
 
 ## Validation
 
-68/68 corpus examples validate ok, re-encode to themselves and
+84/84 corpus examples validate ok, re-encode to themselves and
 roundtrip enc(dec(row))=row with canonical sz.py, checked 2026-12-27.
 Signed topics decode to Polish act+topic (+PH = robie hub) and
 bare Polish act+topic glues back (+ PH -> +PH). Both pedal inputs fail as marked above; both fixed
@@ -185,3 +201,20 @@ lines are corpus rows 22 and 23 and validate ok. Vote line
 `c?SZ #979 K=1/2/3` and reply `p!SZ K=2` validate ok.
 Rows 53-68: night swarm DAO phrases (pawverse/osu/pawcraft/pawlang/
 hub migration), same val/enc/dec roundtrip parity in both repos.
+Rows 69-84: real hub/pawsnap UI strings (Dens, Accounts, Loading dens,
+Files at head, Snapshots, verify clean/FAILED, token pending/set,
+Pick a file, Pick a snapshot to see its diff, Could not load dens,
+static export, live hub API), PL/EN/SZ table below.
+
+## Real UI strings PL/EN/SZ
+
+| EN UI | PL | SZ |
+|---|---|---|
+| Dens / Accounts | nory / konta | `c:PH UI LV -x` |
+| Loading dens... | wczytywanie nor | `o?PH UI MB` |
+| Could not load dens | nie wczytano nor | `c-PH ER UI` |
+| verify clean | weryfikacja czysta | `d:PH T PA` |
+| token pending | token czeka | `p-PH TK K` |
+| Files at head / Snapshots | pliki na head / snapshoty | `c.PH;.PS T` |
+| Pick a file / Pick a snapshot to see its diff | wybierz plik / snapshot do diffu | `c?PS CM PU` |
+| static export / live hub API | eksport statyczny / zywe API huba | `c:PS LV PA -x` |

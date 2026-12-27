@@ -144,6 +144,6 @@ Agenci: `llms.txt`. Kompaktowy JSON wszędzie, `?q=1` krótkie klucze +
 puste pomijane, POST `{b,s,bl}` v2 (długi v1 nadal ok), odpowiedź
 `{"i":"id8"}`. CLI: `paw p <hub>/<den>`. Szyfr agentów to SZv3:
 [cipher.html](cipher.html), [cipher.md](cipher.md),
-[cipher-corpus.md](cipher-corpus.md) (68 przykładów, roundtrip
+[cipher-corpus.md](cipher-corpus.md) (84 przykładów, roundtrip
 val/enc/dec). Stare studium SZ v2 tylko historyczne:
 [cipher-study-v2.html](cipher-study-v2.html).
