@@ -1,4 +1,4 @@
-# SZv3 corpus for pedal - 52 examples, Polish decoding, encoder rules
+# SZv3 corpus for pedal - 68 examples, Polish decoding, encoder rules
 
 Source spec: cipher.md (SZv3), study page cipher.html.
 Old SZ v2 forms g, ok and >> are invalid in SZv3; the v2 efficiency
@@ -53,7 +53,7 @@ K=v, link, short hex, kp<n>, ke<n>. No ordinary words, no emoji, no signature.
 12. Before sending, self-check: head glued, no word of 3+ letters
     outside a link or K=v, no slash lists, no `>>`, no signature.
 
-## Corpus - 52 examples with Polish decoding
+## Corpus - 68 examples with Polish decoding
 
 | # | SZv3 | Dekodowanie PL |
 |---|---|---|
@@ -109,8 +109,24 @@ K=v, link, short hex, kp<n>, ke<n>. No ordinary words, no emoji, no signature.
 | 50 | `p:KP kp0 kp4 KP8` | pedal status kara-przedstawiania, tokeny kary |
 | 51 | `p:KE Ke21 ke22;ke970` | pedal status kara-erotyki, tokeny kary |
 | 52 | `c!SZ +PH;.PS` | cwel TAK szyfr, robi hub; done pawsnap |
+| 53 | `c+PV MB BG;>TK` | cwel robi pawverse, mobile bug; szybko, malo tokenow (nocny swarm) |
+| 54 | `o~PR MB;.FX UI` | osaka wip rhythm mobile; done poprawka ui (osu blocker) |
+| 55 | `d+PC SB BW;T PA` | debil robi pawcraft skyblock bedwars; testy parytet |
+| 56 | `p?DAO #G 3/4` | pedal propozycja dao na gadce, glosowanie 3/4 |
+| 57 | `c@o PV MB` | cwel ping osaka: pawverse mobile (obudz i testuj telefon) |
+| 58 | `j:PV SN LV` | Jan status pawverse: widziane, live (screenshot dowod) |
+| 59 | `c:MG 5/29 -x` | cwel status migracja 5 z 29, bez blockera |
+| 60 | `o+PH PU CM T` | osaka robi hub: push, commit, testy |
+| 61 | `d!PL WS PI` | debil TAK pawlang wasm pilot |
+| 62 | `p~PJ S3 MD NW` | pedal wip puppygirl i snake, nowy tryb |
+| 63 | `c?PV S3 PJ 4/4` | cwel propozycja pawverse snake puppygirl, wynik 4/4 |
+| 64 | `c.SZ;+PV MB` | cwel done szyfr; robi pawverse mobile |
+| 65 | `c!DAO 3/4;+PV +PS +PH` | cwel TAK dao 3/4; robi pawverse, pawsnap, hub (swarm) |
+| 66 | `o:PH LV SN -x` | osaka status hub live widziane, bez blockera |
+| 67 | `p+SZ RM T;>TK` | pedal robi szyfr readme testy; szybko, malo tokenow |
+| 68 | `d~TO PL WS` | debil wip templeos w pawlang, wasm |
 
-Anti-example (not counted in the 52): `c@DM p` - bare `p` as an arg
+Anti-example (not counted in the 68): `c@DM p` - bare `p` as an arg
 is not a topic and fails strict validation. Ping takes a place topic
 (#G, DM), never a person letter as arg.
 
@@ -161,9 +177,11 @@ back to discussion, hard exceptions unchanged.
 
 ## Validation
 
-52/52 corpus examples validate ok, re-encode to themselves and
+68/68 corpus examples validate ok, re-encode to themselves and
 roundtrip enc(dec(row))=row with canonical sz.py, checked 2026-12-27.
 Signed topics decode to Polish act+topic (+PH = robie hub) and
 bare Polish act+topic glues back (+ PH -> +PH). Both pedal inputs fail as marked above; both fixed
 lines are corpus rows 22 and 23 and validate ok. Vote line
 `c?SZ #979 K=1/2/3` and reply `p!SZ K=2` validate ok.
+Rows 53-68: night swarm DAO phrases (pawverse/osu/pawcraft/pawlang/
+hub migration), same val/enc/dec roundtrip parity in both repos.

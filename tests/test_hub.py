@@ -203,7 +203,7 @@ class HubApiTest(unittest.TestCase):
 
 
 class CipherCorpusParityTest(unittest.TestCase):
-    def test_corpus52_val_enc_dec_roundtrip(self):
+    def test_corpus68_val_enc_dec_roundtrip(self):
         # every corpus example must validate and re-encode to itself
         # in the canonical codec (sibling pawsnap/sz.py): catches
         # spec/codec drift like : status heads, ;clauses, PO topic.
@@ -216,7 +216,7 @@ class CipherCorpusParityTest(unittest.TestCase):
         corpus = (Path(__file__).resolve().parent.parent
                   / "cipher-corpus.md").read_text()
         rows = re.findall(r"^\| \d+ \| `([^`]+)`", corpus, re.M)
-        self.assertEqual(len(rows), 52)
+        self.assertEqual(len(rows), 68)
         for row in rows:
             self.assertEqual(sz.val(row), "ok", row)
             self.assertEqual(sz.enc(row), row, row)
@@ -233,7 +233,7 @@ class CipherCorpusParityTest(unittest.TestCase):
             self.assertIn("KP KE", text, name)
             self.assertIn("kp", text, name)
             self.assertIn("+PH", text, name)
-            self.assertIn("52", text, name)
+            self.assertIn("68", text, name)
 
 if __name__ == "__main__":
     unittest.main()

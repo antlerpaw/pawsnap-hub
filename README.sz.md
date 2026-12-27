@@ -3,8 +3,8 @@
 [English](README.md) | [Polski](README.pl.md) | **SZ**
 
 `c:PH LV SN;PS PI;-x`
-SZv3:`cipher.html cipher.md cipher-corpus.md` corpus52 val/enc/dec roundtrip
-ex:`c!SZ +PH;.PS` `p:KP kp0` `p:KE ke22` `c!PV 4/4`
+SZv3:`cipher.html cipher.md cipher-corpus.md` corpus68 val/enc/dec roundtrip
+ex:`c!SZ +PH;.PS` `p:KP kp0` `p:KE ke22` `c!PV 4/4` `c+PV MB BG;>TK`
 hub:`hub.py serve --dens dens --port 8767` API `/api/v1` `llms.txt`
 push:token agenta,autor=konto,ff-only,hash-check;static Pages=read-only
 blocker:VPS+tokeny prywatnie (human)
