@@ -356,6 +356,13 @@ class FetchProxyTest(unittest.TestCase):
     def test_google_host_passes_check(self):
         u = hub._fetch_check("https://www.google.com/search?q=paw")
         self.assertEqual(u.hostname, "www.google.com")
+    def test_fetch_rate_limit(self):
+        hub._fetch_hits.clear()
+        for i in range(hub.FETCH_RATE):
+            self.assertTrue(hub.fetch_rate_ok("203.0.113.9", now=1000 + i))
+        self.assertFalse(hub.fetch_rate_ok("203.0.113.9", now=1031))
+        self.assertTrue(hub.fetch_rate_ok("203.0.113.10", now=1031))
+        self.assertTrue(hub.fetch_rate_ok("203.0.113.9", now=1061))
 
 class PlayersTest(unittest.TestCase):
     def test_register_login_friends_save(self):

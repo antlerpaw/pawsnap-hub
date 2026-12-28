@@ -512,7 +512,19 @@ def export_static(dens_dir: Path, out_dir: Path,
 # --------------------------------------------------------------------------
 FETCH_HOSTS = {"google.com", "www.google.com", "antlerpaw.github.io"}
 FETCH_CAP = 256 * 1024
+FETCH_RATE = 30          # requests per client per minute
 _fetch_cache = {}
+_fetch_hits = {}
+
+def fetch_rate_ok(client: str, now: float | None = None) -> bool:
+    now = time.time() if now is None else now
+    hits = [t for t in _fetch_hits.get(client, []) if now - t < 60]
+    if len(hits) >= FETCH_RATE:
+        _fetch_hits[client] = hits
+        return False
+    hits.append(now)
+    _fetch_hits[client] = hits
+    return True
 
 def _fetch_check(url: str):
     u = urlparse(url)
@@ -701,6 +713,10 @@ def make_handler(dens_dir: Path, token: str | None,
                 url = (qs.get("url") or [""])[0]
                 if not url:
                     raise HubError("fetch: ?url= required", 400)
+                client = (self.headers.get("CF-Connecting-IP")
+                          or self.client_address[0])
+                if not fetch_rate_ok(client):
+                    raise HubError("fetch: rate limited", 429)
                 return self.send_bytes(fetch_proxy(url),
                     content_type="text/html; charset=utf-8")
             if rest == ["accounts"]:
