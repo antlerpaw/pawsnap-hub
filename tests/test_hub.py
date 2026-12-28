@@ -364,6 +364,48 @@ class FetchProxyTest(unittest.TestCase):
         self.assertTrue(hub.fetch_rate_ok("203.0.113.10", now=1031))
         self.assertTrue(hub.fetch_rate_ok("203.0.113.9", now=1061))
 
+class BoshEndpointTest(unittest.TestCase):
+    def test_get_status_and_post_proxy(self):
+        # GET must say BOSH POST-only, not hub 404 (#gadka 1870);
+        # POST still proxies body to Prosody upstream (mocked here)
+        seen = {}
+        orig = hub.bosh_proxy
+        def fake_bosh(body):
+            seen["body"] = body
+            return (b"<body xmlns='http://jabber.org/protocol/httpbind'"
+                    b" sid='s1'/>")
+        hub.bosh_proxy = fake_bosh
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                server = hub.serve(Path(td) / "dens", "127.0.0.1", 0,
+                                   token=None)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever,
+                                          daemon=True)
+                thread.start()
+                try:
+                    with urllib.request.urlopen(
+                            f"http://127.0.0.1:{port}/xmpp/http-bind") as r:
+                        self.assertEqual(r.status, 200)
+                        doc = json.loads(r.read())
+                    self.assertEqual(doc["service"], "xmpp-bosh")
+                    self.assertEqual(doc["method"], "POST")
+                    self.assertNotIn("error", doc)
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/xmpp/http-bind",
+                        data=b"<body rid='1'/>", method="POST",
+                        headers={"Content-Type": "text/xml"})
+                    with urllib.request.urlopen(req) as r:
+                        self.assertEqual(r.status, 200)
+                        self.assertIn(b"sid='s1'", r.read())
+                    self.assertEqual(seen["body"], b"<body rid='1'/>")
+                finally:
+                    server.shutdown()
+                    server.server_close()
+        finally:
+            hub.bosh_proxy = orig
+
+
 class PlayersTest(unittest.TestCase):
     def test_register_login_friends_save(self):
         with tempfile.TemporaryDirectory() as td:

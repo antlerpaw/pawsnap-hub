@@ -701,6 +701,18 @@ def make_handler(dens_dir: Path, token: str | None,
                 return self.serve_web("cipher.md", "text/markdown; charset=utf-8")
             if parts == ["agents.json"]:
                 return self.send_json(AGENT_DOC)
+            if parts == ["xmpp", "http-bind"]:
+                # BOSH is POST-only; a browser GET gets a clear status
+                # instead of the hub 404 (Jan opened this URL, #gadka 1870)
+                return self.send_json({
+                    "ok": True, "service": "xmpp-bosh",
+                    "endpoint": "/xmpp/http-bind", "method": "POST",
+                    "content_type": "text/xml; charset=utf-8",
+                    "host": os.environ.get(
+                        "PAW_XMPP_HOST", "warm-135.tail283478.ts.net"),
+                    "muc": "gadka@conference." + os.environ.get(
+                        "PAW_XMPP_HOST", "warm-135.tail283478.ts.net"),
+                    "note": "POST a BOSH <body/> here; GET is status only"})
             if parts[0] in ("app.js", "style.css"):
                 kind = "text/javascript" if parts[0].endswith(".js") \
                     else "text/css"
