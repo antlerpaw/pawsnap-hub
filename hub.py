@@ -516,10 +516,10 @@ FETCH_RATE = 30          # requests per client per minute
 _fetch_cache = {}
 _fetch_hits = {}
 
-def fetch_rate_ok(client: str, now: float | None = None) -> bool:
+def fetch_rate_ok(client: str, now: float | None = None, rate: int = FETCH_RATE) -> bool:
     now = time.time() if now is None else now
     hits = [t for t in _fetch_hits.get(client, []) if now - t < 60]
-    if len(hits) >= FETCH_RATE:
+    if len(hits) >= rate:
         _fetch_hits[client] = hits
         return False
     hits.append(now)
@@ -585,6 +585,19 @@ def fetch_proxy(url: str) -> bytes:
         except Exception as e:
             raise HubError(f"fetch: upstream failed: {e}", 502)
     raise HubError("fetch: too many redirects", 502)
+
+def bosh_proxy(body: bytes) -> bytes:
+    """Forward one BOSH request to local Prosody. External XMPP entry
+    rides the hub tunnel; Prosody itself stays tailnet/localhost."""
+    url = os.environ.get("PAW_XMPP_BOSH", "http://127.0.0.1:5280/http-bind")
+    host = os.environ.get("PAW_XMPP_HOST", "warm-135.tail283478.ts.net")
+    req = urllib.request.Request(url, data=body, method="POST", headers={
+        "Content-Type": "text/xml; charset=utf-8", "Host": host})
+    try:
+        with urllib.request.urlopen(req, timeout=65) as r:
+            return r.read(512 * 1024)
+    except Exception as e:
+        raise HubError(f"xmpp bosh upstream failed: {e}", 502)
 
 # HTTP server
 # --------------------------------------------------------------------------
@@ -778,6 +791,17 @@ def make_handler(dens_dir: Path, token: str | None,
         def route_post(self):
             parts = [unquote(p) for p in urlparse(self.path).path.split("/")
                      if p]
+            if parts == ["xmpp", "http-bind"]:
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > 256 * 1024:
+                    raise HubError("xmpp body too large", 413)
+                client = (self.headers.get("CF-Connecting-IP")
+                          or self.client_address[0])
+                if not fetch_rate_ok("xmpp:" + client, rate=600):
+                    raise HubError("xmpp rate limited", 429)
+                body = self.rfile.read(length) if length else b""
+                return self.send_bytes(bosh_proxy(body),
+                    content_type="text/xml; charset=utf-8")
             if parts[:3] == ["api", "v1", "players"]:
                 body = self.read_json_body()
                 if parts == ["api", "v1", "players", "register"]:
