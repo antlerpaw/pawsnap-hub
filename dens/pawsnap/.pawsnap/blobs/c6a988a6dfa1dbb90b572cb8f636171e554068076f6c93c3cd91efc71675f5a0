@@ -1,0 +1,864 @@
+#!/usr/bin/env python3
+"""PawSnap - an original, snapshot-based version control system.
+
+Design (deliberately not a git clone):
+  * History is a chain of *snapshots*. Each snapshot is one JSON document
+    holding the full file manifest (path -> blob hash), its parent
+    snapshot ids, message, author and timestamp.
+  * File contents live once in a content-addressed blob store
+    (SHA-256 of the raw bytes). Identical files share one blob.
+  * A branch is a tiny text file naming the snapshot it points at.
+  * The staging area ("the basket") is one JSON map of path -> blob hash.
+  * There are no trees, no packfiles, no index binary format and no
+    plumbing/porcelain split. Everything on disk is readable with cat.
+
+Layout of a repository:
+    .pawsnap/
+      den.json            format marker and creation info
+      HEAD                name of the current branch (plain text)
+      basket.json         staged manifest (path -> blob hash)
+      branches/<name>     snapshot id the branch points at (may be empty)
+      snapshots/<id>.json one snapshot document per commit
+      blobs/<sha256>      raw file contents, stored once
+"""
+from __future__ import annotations
+
+import argparse
+import difflib
+import fnmatch
+import hashlib
+import json
+import os
+import sys
+import time
+import base64
+import urllib.request
+from pathlib import Path
+
+DEN = ".pawsnap"
+FORMAT = 2
+ALIAS={"i":"init","a":"add","s":"status","c":"commit","l":"log","d":"diff","b":"branch","o":"checkout","w":"show","v":"verify","p":"push"}
+SHORT={"p":"parents","b":"branch","m":"message","a":"author","t":"time","f":"files","o":"origin"}
+HELP="i[path] a<path..> s c<msg> l[ref] d[-s][a b] b[name] o<ref>[-f] w[ref] v p<hub/den> ? -H"
+DEFAULT_BRANCH = "main"
+ALWAYS_SKIP = {DEN, ".git", "__pycache__"}
+
+
+class PawError(Exception):
+    pass
+
+
+# --------------------------------------------------------------------------
+# small helpers
+# --------------------------------------------------------------------------
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def canonical(obj) -> bytes:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
+
+
+def now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+def expand(doc: dict, sid: str) -> dict:
+    """v2 short / v1 long -> long dict (compat API)."""
+    if "f" in doc or "m" in doc:
+        out={"id":sid,"parents":doc.get("p",[]),"branch":doc.get("b","main"),
+             "message":doc.get("m",""),"author":doc.get("a",""),
+             "time":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime(doc["t"])) if isinstance(doc.get("t"),int) else doc.get("t",""),
+             "files":doc.get("f",{})}
+        if "o" in doc:
+            o=doc["o"]; out["origin"]={"vcs":"git","commit":o[0],"source_repo":o[1]} if isinstance(o,list) else o
+        return out
+    return {**doc,"id":sid}
+
+
+def safe_rel(rel: str) -> bool:
+    """Manifest path must stay inside the worktree, out of den/.git.
+    NUL/lone surrogates and >255-byte components can never be real
+    files here; a crafted one must refuse, not crash checkout."""
+    if not rel or "\\" in rel or rel.startswith("/") \
+            or any(ord(c) == 0 or 0xD800 <= ord(c) <= 0xDFFF
+                   for c in rel):
+        return False
+    parts = rel.split("/")
+    return all(p not in ("", ".", "..") and len(p.encode()) <= 255
+               for p in parts) \
+        and parts[0] not in ALWAYS_SKIP
+
+
+def tree_conflicts(paths) -> list[str]:
+    """Paths that sit under another manifest path: a file cannot also
+    be a directory, so {"a": h, "a/b": h} can never check out."""
+    seen = set(paths)
+    return sorted(rel for rel in seen
+                  if any("/".join(rel.split("/")[:i]) in seen
+                         for i in range(1, len(rel.split("/")))))
+
+
+def safe_hash(h) -> bool:
+    """Blob ids are bare sha256 hex; anything else is a path in disguise."""
+    return isinstance(h, str) and len(h) == 64 \
+        and all(c in "0123456789abcdef" for c in h)
+
+
+def snap_doc_ok(doc, sid: str | None = None) -> bool:
+    """Snapshot field types, shared by load and verify so a crafted
+    hash-correct doc cannot crash expand (huge t, short o) or verify
+    clean while load refuses it. v1 long and v2 short both pass, but
+    never mixed: a doc carrying both forms (f plus files, p plus
+    parents, ...) or an unknown key has fields every reader silently
+    ignores, so a second manifest/parent/message could hide in it
+    while verify stays clean. A stored inner id (v1) must name this
+    doc, not some other snapshot."""
+    if not isinstance(doc, dict):
+        return False
+    keys = set(doc)
+    v2 = {"p", "b", "m", "a", "t", "f", "o", "id"}
+    v1 = {"parents", "branch", "message", "author", "time", "files",
+          "origin", "id"}
+    if not (keys <= v2 or keys <= v1):
+        return False
+    if "id" in doc and doc["id"] != sid:
+        return False
+    files = doc.get("f", doc.get("files", {}))
+    parents = doc.get("p", doc.get("parents", []))
+    t = doc.get("t")
+    origin_ok = all(
+        (isinstance(v, list) and len(v) == 2
+         and all(isinstance(x, str) for x in v))
+        or (isinstance(v, dict)
+            and all(isinstance(x, str) for x in v.values()))
+        for k in ("o", "origin") if k in doc for v in (doc[k],))
+    # core fields must be present (v2 m/a/t/f or v1 long form): a
+    # hash-correct {} or partial doc is crafted, not a snapshot.
+    # Manifest entries must be safe paths to bare blob hashes and
+    # parents unique, so load refuses what verify would only report.
+    core = all(k in doc for k in ("m", "a", "t", "f")) \
+        or all(k in doc for k in ("message", "author", "time", "files"))
+    branch = doc.get("b", doc.get("branch"))
+    return core \
+        and isinstance(files, dict) \
+        and all(safe_rel(rel) and safe_hash(h)
+                for rel, h in files.items()) \
+        and not tree_conflicts(files) \
+        and isinstance(parents, list) \
+        and all(safe_hash(p) for p in parents) \
+        and len(set(parents)) == len(parents) \
+        and (branch is None
+             or (isinstance(branch, str) and safe_branch(branch))) \
+        and all(isinstance(doc.get(k, ""), str)
+                for k in ("m", "message", "a", "author", "b", "branch",
+                          "time")) \
+        and ("t" not in doc or (isinstance(t, int)
+                                and not isinstance(t, bool)
+                                and 0 <= t <= 253402300799)) \
+        and origin_ok
+
+
+def safe_branch(name: str) -> bool:
+    return bool(name) and name != "HEAD" and ".." not in name \
+        and all(c.isalnum() or c in "._-" for c in name) \
+        and name[0].isalnum()
+
+
+def _no_dup_keys(pairs):
+    """json object_pairs_hook: duplicate keys are last-wins in plain
+    json.loads, so a crafted doc could hide a first message, manifest
+    entry, basket entry or den format that no reader ever sees while
+    the parsed doc still hash-matches and verifies clean."""
+    out = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError(f"dup:{k}")
+        out[k] = v
+    return out
+
+
+def read_json(path: Path, default):
+    if path.is_symlink():
+        raise PawError(f"!symlink:{path.name}")
+    if not path.exists():
+        return default
+    if not path.is_file():
+        raise PawError(f"!json:{path.name}")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"),
+                          object_pairs_hook=_no_dup_keys)
+    except (ValueError, UnicodeDecodeError, OSError):
+        raise PawError(f"!json:{path.name}")
+
+
+def write_text(path: Path, text: str) -> None:
+    """Den metadata write: never write through a planted symlink."""
+    if path.is_symlink() or path.parent.is_symlink():
+        raise PawError(f"!symlink:{path.name}")
+    path.write_text(text, encoding="utf-8")
+
+
+def read_text(path: Path) -> str:
+    if path.is_symlink() or path.parent.is_symlink():
+        raise PawError(f"!symlink:{path.name}")
+    if not path.is_file():
+        raise PawError(f"!no-file:{path.name}")
+    try:
+        return path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        raise PawError(f"!text:{path.name}")
+
+
+def write_json(path: Path, obj) -> None:
+    if path.parent.is_symlink():
+        raise PawError(f"!symlink:{path.parent.name}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    if tmp.is_symlink():
+        raise PawError(f"!symlink:{tmp.name}")
+    tmp.write_text(json.dumps(obj,sort_keys=True,separators=(",",":"))+"\n",encoding="utf-8")
+    tmp.replace(path)
+
+
+# --------------------------------------------------------------------------
+# repository
+# --------------------------------------------------------------------------
+
+class Repo:
+    def __init__(self, root: Path):
+        self.root = root.resolve()
+        self.den = self.root / DEN
+        # a symlinked den (or den subdir) would read/write outside root
+        for p in (self.den, self.den / "branches",
+                  self.den / "snapshots", self.den / "blobs"):
+            if p.is_symlink():
+                raise PawError(f"!symlink:{p.name}")
+
+    # -- discovery ------------------------------------------------------
+    def check_den(self) -> None:
+        """den.json is the format marker: a crafted, future-format or
+        non-file marker must refuse, never verify clean or silently
+        fall through to an ancestor den and write to the wrong repo.
+        v2 is {"f":2} (hub adds "o":owner), v1 {"format":1,...}."""
+        p = self.den / "den.json"
+        if p.is_symlink():
+            raise PawError("!symlink:den.json")
+        if not p.is_file():
+            raise PawError("!den")
+        meta = read_json(p, None)
+        fmt = meta.get("f", meta.get("format")) if isinstance(meta, dict) else None
+        if not isinstance(meta, dict) or isinstance(fmt, bool) \
+                or fmt not in (1, 2) \
+                or not all(isinstance(meta.get(k, ""), str)
+                           for k in ("o", "owner")):
+            raise PawError("!den")
+
+    @classmethod
+    def find(cls, start: Path | None = None) -> "Repo":
+        here = (start or Path.cwd()).resolve()
+        for candidate in [here, *here.parents]:
+            if (candidate / DEN / "den.json").exists() \
+                    or (candidate / DEN / "den.json").is_symlink():
+                repo = cls(candidate)
+                repo.check_den()
+                return repo
+        raise PawError("!no-den")
+
+    @classmethod
+    def init(cls, target: Path) -> "Repo":
+        root = target.resolve()
+        root.mkdir(parents=True, exist_ok=True)
+        repo = cls(root)
+        if (repo.den / "den.json").exists():
+            raise PawError("!exists")
+        # preflight: a planted link anywhere in a half-made den must
+        # refuse before anything is written through it
+        for p in (repo.den / "den.json", repo.den / "HEAD",
+                  repo.den / "branches" / DEFAULT_BRANCH,
+                  repo.den / "basket.json",
+                  repo.den / "den.json.tmp", repo.den / "basket.json.tmp"):
+            if p.is_symlink():
+                raise PawError(f"!symlink:{p.name}")
+        for sub in ("branches", "snapshots", "blobs"):
+            (repo.den / sub).mkdir(parents=True, exist_ok=True)
+        write_json(repo.den / "den.json", {"f": FORMAT})
+        write_text(repo.den / "HEAD", DEFAULT_BRANCH + "\n")
+        write_text(repo.den / "branches" / DEFAULT_BRANCH, "")
+        write_json(repo.den / "basket.json", {})
+        return repo
+
+    # -- branches / head --------------------------------------------------
+    def current_branch(self) -> str:
+        branch = read_text(self.den / "HEAD").strip()
+        if not safe_branch(branch):
+            raise PawError(f"!branch:{branch}")
+        return branch
+
+    def set_head(self, branch: str) -> None:
+        if not safe_branch(branch):
+            raise PawError(f"!branch:{branch}")
+        write_text(self.den / "HEAD", branch + "\n")
+
+    def branches(self) -> list[str]:
+        d = self.den / "branches"
+        if d.exists() and not d.is_dir():
+            raise PawError("!den-dir:branches")
+        return sorted(p.name for p in d.iterdir() if p.is_file()) if d.exists() else []
+
+    def branch_tip(self, branch: str) -> str | None:
+        if not safe_branch(branch):
+            raise PawError(f"!branch:{branch}")
+        p = self.den / "branches" / branch
+        if p.is_symlink():
+            raise PawError(f"!symlink:{branch}")
+        if not p.exists():
+            raise PawError(f"!no-branch:{branch}")
+        tip = read_text(p).strip()
+        # a crafted tip is a path in disguise (push reads snapshots/<tip>.json)
+        if tip and not safe_hash(tip):
+            raise PawError(f"!snap:{branch}")
+        return tip or None
+
+    def set_branch_tip(self, branch: str, snapshot_id: str) -> None:
+        if not safe_branch(branch):
+            raise PawError(f"!branch:{branch}")
+        write_text(self.den / "branches" / branch, snapshot_id + "\n")
+
+    def head_snapshot_id(self) -> str | None:
+        return self.branch_tip(self.current_branch())
+
+    # -- snapshots and blobs ---------------------------------------------
+    def load_snapshot(self, snapshot_id: str) -> dict:
+        # allow unambiguous prefixes, like a short pawprint; ids are hex
+        if not snapshot_id or len(snapshot_id) > 64 \
+                or any(c not in "0123456789abcdef" for c in snapshot_id):
+            raise PawError(f"!no-snap:{snapshot_id}")
+        matches = [p.stem for p in (self.den / "snapshots").glob("*.json")
+                   if p.stem.startswith(snapshot_id)]
+        if not matches:
+            raise PawError(f"!no-snap:{snapshot_id}")
+        if len(matches) > 1:
+            raise PawError(f"!ambig:{snapshot_id}")
+        doc = read_json(self.den / "snapshots" / f"{matches[0]}.json", {})
+        # the filename is the id, and the id is the hash of the doc:
+        # a renamed or edited snapshot must refuse on every read path
+        # (log/show/checkout/commit-parent/push), not only in verify.
+        # Field types are checked too (snap_doc_ok), so a crafted doc
+        # cannot crash history or smuggle a bad parent/blob/time/origin
+        # past the readers.
+        if not snap_doc_ok(doc, matches[0]) or not safe_hash(matches[0]) \
+                or sha256_hex(canonical(
+                    {k: v for k, v in doc.items() if k != "id"})) != matches[0]:
+            raise PawError(f"!snap:{matches[0][:8]}")
+        return expand(doc, matches[0])
+
+    def resolve(self, ref: str) -> str | None:
+        """A ref is a branch name, HEAD, or a snapshot id/prefix."""
+        if ref == "HEAD":
+            return self.head_snapshot_id()
+        if ref in self.branches():
+            return self.branch_tip(ref)
+        return self.load_snapshot(ref)["id"]
+
+    def manifest_of(self, snapshot_id: str | None) -> dict[str, str]:
+        if snapshot_id is None:
+            return {}
+        return dict(self.load_snapshot(snapshot_id)["files"])
+
+    def store_blob(self, data: bytes) -> str:
+        h = sha256_hex(data)
+        p = self.den / "blobs" / h
+        if p.is_symlink():
+            raise PawError(f"!symlink:{h[:8]}")
+        if p.exists() and not p.is_file():
+            raise PawError(f"!blob:{h[:8]}")
+        # an existing blob whose bytes no longer hash to its name is
+        # corrupt, not a cache hit: repair it from the data in hand
+        if not p.exists() or sha256_hex(p.read_bytes()) != h:
+            tmp = p.with_suffix(".tmp")
+            if tmp.is_symlink():
+                raise PawError(f"!symlink:{tmp.name}")
+            tmp.write_bytes(data)
+            tmp.replace(p)
+        return h
+
+    def read_blob(self, h: str) -> bytes:
+        if not safe_hash(h):
+            raise PawError(f"!blob-hash:{str(h)[:8]}")
+        p = self.den / "blobs" / h
+        if p.is_symlink() or not p.is_file():
+            raise PawError(f"!no-blob:{h[:8]}")
+        data = p.read_bytes()
+        if sha256_hex(data) != h:
+            raise PawError(f"!blob:{h[:8]}")
+        return data
+
+    def link_parent(self, rel: str) -> bool:
+        """True if an existing parent component of rel is a symlink,
+        so writing/removing root/rel would escape the worktree."""
+        cur = self.root
+        for part in rel.split("/")[:-1]:
+            cur = cur / part
+            if cur.is_symlink():
+                return True
+            if not cur.exists():
+                return False
+        return False
+
+    def read_worktree(self, rel: str) -> bytes:
+        p = self.root / rel
+        if p.is_symlink() or self.link_parent(rel) or not p.is_file():
+            return b""
+        return p.read_bytes()
+
+    # -- basket (staging area) -------------------------------------------
+    def basket(self) -> dict[str, str]:
+        basket = read_json(self.den / "basket.json", {})
+        if not isinstance(basket, dict):
+            raise PawError("!basket")
+        return basket
+
+    def set_basket(self, manifest: dict[str, str]) -> None:
+        write_json(self.den / "basket.json", manifest)
+
+    # -- worktree ---------------------------------------------------------
+    def ignore_patterns(self) -> list[str]:
+        p = self.root / ".pawignore"
+        if p.is_symlink() or not p.exists():
+            return []
+        if not p.is_file():
+            raise PawError("!ignore")
+        try:
+            lines = p.read_text(encoding="utf-8").splitlines()
+        except (UnicodeDecodeError, OSError):
+            raise PawError("!ignore")
+        return [line.strip() for line in lines
+                if line.strip() and not line.strip().startswith("#")]
+
+    def is_ignored(self, rel: str, patterns: list[str]) -> bool:
+        parts = rel.split("/")
+        if any(part in ALWAYS_SKIP for part in parts):
+            return True
+        for pat in patterns:
+            if fnmatch.fnmatch(rel, pat) or fnmatch.fnmatch(parts[-1], pat):
+                return True
+            if pat.endswith("/") and rel.startswith(pat):
+                return True
+        return False
+
+    def worktree_files(self) -> list[str]:
+        patterns = self.ignore_patterns()
+        found = []
+        for dirpath, dirnames, filenames in os.walk(self.root):
+            dirnames[:] = [d for d in dirnames if d not in ALWAYS_SKIP
+                           and not (Path(dirpath) / d).is_symlink()]
+            for name in filenames:
+                if (Path(dirpath) / name).is_symlink():
+                    continue  # links are not stored; never read through one
+                rel = (Path(dirpath) / name).relative_to(self.root).as_posix()
+                if not self.is_ignored(rel, patterns):
+                    found.append(rel)
+        return sorted(found)
+
+    def worktree_manifest(self) -> dict[str, str]:
+        return {rel: sha256_hex((self.root / rel).read_bytes())
+                for rel in self.worktree_files()}
+
+
+# --------------------------------------------------------------------------
+# operations
+# --------------------------------------------------------------------------
+
+def op_add(repo: Repo, paths: list[str]) -> list[str]:
+    basket = repo.basket()
+    patterns = repo.ignore_patterns()
+    added = []
+    targets: list[str] = []
+    for raw in paths:
+        if raw in (".", "./"):
+            targets.extend(repo.worktree_files())
+            # deletions of tracked files are staged too, and a tracked
+            # file replaced by a symlink counts as deleted
+            targets.extend(p for p in basket
+                           if not (repo.root / p).exists()
+                           or (repo.root / p).is_symlink())
+            continue
+        if (Path.cwd() / raw).is_symlink():
+            raise PawError(f"!symlink:{raw}")
+        p = (Path.cwd() / raw).resolve()
+        try:
+            rel = p.relative_to(repo.root).as_posix()
+        except ValueError:
+            raise PawError(f"!outside:{raw}")
+        if p.is_dir():
+            targets.extend(f for f in repo.worktree_files()
+                           if f == rel or f.startswith(rel + "/"))
+        elif p.is_file():
+            if repo.is_ignored(rel, patterns):
+                raise PawError(f"!ignored:{rel}")
+            targets.append(rel)
+        elif rel in basket:
+            targets.append(rel)  # staging a deletion
+        else:
+            raise PawError(f"!no-file:{raw}")
+    for rel in sorted(set(targets)):
+        if not safe_rel(rel) or repo.link_parent(rel):
+            raise PawError(f"!path:{rel}")
+        full = repo.root / rel
+        if full.exists() and not full.is_symlink():
+            h = repo.store_blob(full.read_bytes())
+            if basket.get(rel) != h:
+                basket[rel] = h
+                added.append(rel)
+        elif rel in basket:
+            del basket[rel]
+            added.append("-" + rel)
+    repo.set_basket(basket)
+    return added
+
+
+def status(repo: Repo) -> dict[str, list[str]]:
+    head = repo.manifest_of(repo.head_snapshot_id())
+    basket = repo.basket()
+    work = repo.worktree_manifest()
+    staged, unstaged, untracked = [], [], []
+    for rel in sorted(set(head) | set(basket)):
+        if head.get(rel) != basket.get(rel):
+            staged.append(rel)
+    for rel in sorted(set(basket) | set(work)):
+        if rel in basket and basket.get(rel) != work.get(rel):
+            unstaged.append(rel)
+        elif rel not in basket and rel not in head:
+            untracked.append(rel)
+    return {"staged": staged, "unstaged": unstaged, "untracked": untracked}
+
+
+def op_commit(repo: Repo, message: str, author: str) -> dict:
+    basket = repo.basket()
+    if not isinstance(basket, dict):
+        raise PawError("!basket")
+    conflicts = tree_conflicts(basket)
+    if conflicts:
+        raise PawError(f"!path:{conflicts[0]}")
+    for rel, h in sorted(basket.items()):
+        if not safe_rel(rel):
+            raise PawError(f"!path:{rel}")
+        if not safe_hash(h):
+            raise PawError(f"!blob-hash:{str(h)[:8]}")
+        # a crafted basket must not commit a ghost or corrupt blob
+        # into history: every staged blob must exist and hash true
+        repo.read_blob(h)
+    parent = repo.head_snapshot_id()
+    if parent is not None and repo.manifest_of(parent) == basket:
+        raise PawError("!same")
+    if parent is None and not basket:
+        raise PawError("!empty")
+    doc = {"m": message, "a": author, "t": int(time.time()), "f": basket}
+    if parent: doc["p"] = [parent]
+    if repo.current_branch() != DEFAULT_BRANCH: doc["b"] = repo.current_branch()
+    sid = sha256_hex(canonical(doc))
+    write_json(repo.den / "snapshots" / f"{sid}.json", doc)
+    repo.set_branch_tip(repo.current_branch(), sid)
+    return expand(doc, sid)
+
+
+def history(repo: Repo, start: str | None) -> list[dict]:
+    """Walk first-parents from start, newest first."""
+    out, seen, cur = [], set(), start
+    while cur and cur not in seen:
+        seen.add(cur)
+        snap = repo.load_snapshot(cur)
+        out.append(snap)
+        cur = snap["parents"][0] if snap["parents"] else None
+    return out
+
+
+def diff_manifests(repo: Repo, old: dict, new: dict,
+                   old_label: str, new_label: str,
+                   read_new=None) -> str:
+    chunks = []
+    for rel in sorted(set(old) | set(new)):
+        if old.get(rel) == new.get(rel):
+            continue
+        old_bytes = repo.read_blob(old[rel]) if rel in old else b""
+        if rel in new:
+            new_bytes = read_new(rel) if read_new else repo.read_blob(new[rel])
+        else:
+            new_bytes = b""
+        try:
+            old_lines = old_bytes.decode().splitlines(keepends=True)
+            new_lines = new_bytes.decode().splitlines(keepends=True)
+        except UnicodeDecodeError:
+            chunks.append(f"!bin:{rel}\n")
+            continue
+        chunks.extend(difflib.unified_diff(
+            old_lines, new_lines,
+            fromfile=f"{old_label}/{rel}", tofile=f"{new_label}/{rel}"))
+    return "".join(chunks)
+
+
+def op_checkout(repo: Repo, ref: str, force: bool = False) -> str:
+    is_branch = ref in repo.branches()
+    target_id = repo.resolve(ref)
+    target = repo.manifest_of(target_id)
+    current_tracked = set(repo.basket()) | set(repo.manifest_of(repo.head_snapshot_id()))
+    # preflight before touching the worktree: a crafted snapshot must
+    # not write outside the root (../, absolute, .pawsnap/, .git/),
+    # and a missing blob must not leave a half-checked-out tree
+    for rel in sorted(set(target) | current_tracked):
+        if not safe_rel(rel) or repo.link_parent(rel):
+            raise PawError(f"!path:{rel}")
+    # a crafted basket holding both a file and a path under it must
+    # refuse here, before removal unlinks a directory and crashes
+    conflicts = tree_conflicts(current_tracked)
+    if conflicts:
+        raise PawError(f"!path:{conflicts[0]}")
+    for h in sorted(set(target.values()), key=str):
+        # existence is not enough: a corrupt blob must refuse here,
+        # before any worktree file is removed or overwritten
+        repo.read_blob(h)
+    st = status(repo)
+    if not force and (st["staged"] or st["unstaged"]):
+        raise PawError("!dirty:" + ",".join(st["staged"] + st["unstaged"]))
+    if not force:
+        work = repo.worktree_manifest()
+        clash = [rel for rel in st["untracked"]
+                 if rel in target and work.get(rel) != target[rel]]
+        if clash:
+            raise PawError("!dirty:" + ",".join(clash))
+    # remove tracked files that the target snapshot does not have
+    for rel in sorted(current_tracked - set(target)):
+        p = repo.root / rel
+        if p.exists() or p.is_symlink():
+            p.unlink()
+    for rel, h in sorted(target.items()):
+        p = repo.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if p.is_symlink():
+            p.unlink()  # replace the link itself, never write through it
+        p.write_bytes(repo.read_blob(h))
+    repo.set_basket(dict(target))
+    if is_branch:
+        repo.set_head(ref)
+        return f"@{ref}"
+    return f"@{(target_id or '0')[:8]}"
+
+
+def op_verify(repo: Repo) -> list[str]:
+    problems = []
+    try:
+        repo.check_den()
+    except PawError as exc:
+        problems.append(str(exc))
+    # HEAD, branches and basket are den state too: a crafted tip,
+    # dangling parent or staged ghost blob must not verify clean
+    try:
+        head = repo.current_branch()
+        if head not in repo.branches():
+            problems.append(f"!no-branch:{head}")
+    except PawError as exc:
+        problems.append(str(exc))
+    for sub in ("branches", "snapshots", "blobs"):
+        if not (repo.den / sub).is_dir():
+            problems.append(f"!den-dir:{sub}")
+    try:
+        repo.ignore_patterns()
+    except PawError as exc:
+        problems.append(str(exc))
+    branches_dir = repo.den / "branches"
+    if branches_dir.is_dir():
+        for bp in sorted(branches_dir.iterdir()):
+            if bp.is_symlink():
+                problems.append(f"!symlink:{bp.name}")
+                continue
+            if not bp.is_file() or not safe_branch(bp.name):
+                problems.append(f"!branch:{bp.name}")
+                continue
+            tip = bp.read_text(encoding="utf-8", errors="replace").strip()
+            if tip and not safe_hash(tip):
+                problems.append(f"!snap:{bp.name}")
+            elif tip and not (repo.den / "snapshots" / f"{tip}.json").is_file():
+                problems.append(f"!no-snap:{bp.name}:{tip[:8]}")
+    try:
+        basket = repo.basket()
+    except PawError:
+        problems.append("!basket")
+        basket = {}
+    for rel in tree_conflicts(basket):
+        problems.append(f"!basket-tree:{rel}")
+    for rel, h in sorted(basket.items()):
+        if not safe_rel(rel):
+            problems.append(f"!basket-path:{rel}")
+        if not safe_hash(h):
+            problems.append(f"!basket-hash:{rel}")
+            continue
+        blob = repo.den / "blobs" / h
+        if blob.is_symlink() or not blob.is_file() \
+                or sha256_hex(blob.read_bytes()) != h:
+            problems.append(f"!basket-blob:{rel}")
+    for snap_path in sorted((repo.den / "snapshots").glob("*.json")):
+        if snap_path.is_symlink():
+            problems.append(f"!symlink:{snap_path.stem[:8]}")
+            continue
+        try:
+            snap = read_json(snap_path, {})
+        except PawError:
+            problems.append(f"!json:{snap_path.stem[:8]}")
+            continue
+        if not isinstance(snap, dict) \
+                or not isinstance(snap.get("f", snap.get("files", {})), dict):
+            problems.append(f"!snap:{snap_path.stem[:8]}")
+            continue
+        body = {k: v for k, v in snap.items() if k != "id"}
+        if not safe_hash(snap_path.stem) \
+                or not snap_doc_ok(snap, snap_path.stem) \
+                or sha256_hex(canonical(body)) != snap_path.stem:
+            problems.append(f"!snap:{snap_path.stem[:8]}")
+        parents = snap.get("p", snap.get("parents", []))
+        if isinstance(parents, list):
+            for parent in parents:
+                if not safe_hash(parent):
+                    problems.append(f"!parent:{snap_path.stem[:8]}")
+                elif not (repo.den / "snapshots" / f"{parent}.json").is_file():
+                    problems.append(
+                        f"!no-parent:{snap_path.stem[:8]}:{parent[:8]}")
+        for rel, h in snap.get("f", snap.get("files", {})).items():
+            if not safe_rel(rel):
+                problems.append(f"!path:{rel}")
+            if not safe_hash(h):
+                problems.append(f"!blob-hash:{rel}")
+                continue
+            blob = repo.den / "blobs" / h
+            if blob.is_symlink() or not blob.is_file():
+                problems.append(f"!no-blob:{h[:8]}:{rel}")
+            elif sha256_hex(blob.read_bytes()) != h:
+                problems.append(f"!blob:{h[:8]}:{rel}")
+    return problems
+
+
+# --------------------------------------------------------------------------
+# CLI
+# --------------------------------------------------------------------------
+
+def author_default() -> str:
+    return os.environ.get("PAW_AUTHOR") or os.environ.get("USER") or "puppy"
+
+
+def op_push(repo: Repo, target: str) -> str:
+    """p <hub-url>/<den>: POST head snapshot+blobs, compact envelope."""
+    sid = repo.head_snapshot_id()
+    if not sid: raise PawError("!empty")
+    repo.load_snapshot(sid)  # never push a doc whose id lies about it
+    raw = read_json(repo.den / "snapshots" / f"{sid}.json", {})
+    raw.pop("id", None)
+    files = raw.get("f", raw.get("files", {}))
+    body = {"b": repo.current_branch(), "s": raw,
+            "bl": {h: base64.b64encode(repo.read_blob(h)).decode()
+                   for h in sorted(set(files.values()))}}
+    req = urllib.request.Request(
+        target.rstrip("/") + "/api/v1/dens/" + target.rstrip("/").rsplit("/",1)[-1] + "/snapshots"
+        if "/api/v1/" not in target else target,
+        data=canonical(body), headers={"Content-Type": "application/json",
+        **({"Authorization": "Bearer " + os.environ["PAW_TOKEN"]} if os.environ.get("PAW_TOKEN") else {})})
+    # target form is <hub-base>/<den>; rebuild cleanly:
+    base, den = target.rstrip("/").rsplit("/", 1)
+    req.full_url = f"{base}/api/v1/dens/{den}/snapshots"
+    try:
+        with urllib.request.urlopen(req) as r: r.read()
+    except Exception as e:
+        raise PawError(f"!push:{getattr(e,'code',e)}")
+    return sid[:8]
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    human = "-H" in argv; argv = [a for a in argv if a != "-H"]
+    if not argv or argv[0] in ("?", "-h", "--help"):
+        print(HELP if not human else
+              "paw i init | a add | s status | c commit <msg> | l log | d diff [-s] | "
+              "b branch | o checkout [-f] | w show | v verify | p push <hub>/<den>\n"
+              "out: .=none/clean +=added -=removed S/U/?=staged/unstaged/untracked "
+              "@ref ok !err; ids 8 chars; -H human, long names also work")
+        return 0
+    argv[0] = ALIAS.get(argv[0], argv[0])
+    parser = argparse.ArgumentParser(prog="paw", add_help=False)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    q = sub.add_parser("init"); q.add_argument("path", nargs="?", default=".")
+    q = sub.add_parser("add"); q.add_argument("paths", nargs="+")
+    sub.add_parser("status")
+    q = sub.add_parser("commit"); q.add_argument("-m", "--message")
+    q.add_argument("-a", "--author", default=author_default()); q.add_argument("msg", nargs="*")
+    q = sub.add_parser("log"); q.add_argument("--oneline", action="store_true"); q.add_argument("ref", nargs="?", default="HEAD")
+    q = sub.add_parser("diff"); q.add_argument("-s", "--staged", action="store_true"); q.add_argument("refs", nargs="*")
+    q = sub.add_parser("branch"); q.add_argument("name", nargs="?")
+    q = sub.add_parser("checkout"); q.add_argument("ref"); q.add_argument("-f", "--force", action="store_true")
+    q = sub.add_parser("show"); q.add_argument("ref", nargs="?", default="HEAD")
+    sub.add_parser("verify")
+    q = sub.add_parser("push"); q.add_argument("target")
+    args = parser.parse_args(argv)
+    try:
+        if args.cmd == "init":
+            Repo.init(Path(args.path)); print(f"+{DEFAULT_BRANCH}"); return 0
+        repo = Repo.find()
+        if args.cmd == "add":
+            added = op_add(repo, args.paths)
+            print("\n".join(a if a.startswith("-") else "+" + a for a in added) or ".")
+        elif args.cmd == "status":
+            st = status(repo)
+            lines = [f"S:{x}" for x in st["staged"]] + [f"U:{x}" for x in st["unstaged"]] + [f"?:{x}" for x in st["untracked"]]
+            print("\n".join(lines) or ".")
+        elif args.cmd == "commit":
+            msg = args.message or " ".join(args.msg)
+            if not msg: raise PawError("!no-msg")
+            print(op_commit(repo, msg, args.author)["id"][:8])
+        elif args.cmd == "log":
+            for snap in history(repo, repo.resolve(args.ref)):
+                print(f"{snap['id'][:8]} {snap['message']}" if not human else
+                      f"{snap['id']} {snap['author']} {snap['time']} {snap['message']}")
+        elif args.cmd == "diff":
+            if len(args.refs) == 2:
+                a, b = (repo.manifest_of(repo.resolve(r)) for r in args.refs)
+                out = diff_manifests(repo, a, b, "a", "b")
+            elif len(args.refs) == 1:
+                out = diff_manifests(repo, repo.manifest_of(repo.resolve(args.refs[0])),
+                    repo.worktree_manifest(), "a", "b",
+                    read_new=repo.read_worktree)
+            elif args.staged:
+                out = diff_manifests(repo, repo.manifest_of(repo.head_snapshot_id()), repo.basket(), "a", "b")
+            else:
+                out = diff_manifests(repo, repo.manifest_of(repo.head_snapshot_id()),
+                    repo.worktree_manifest(), "a", "b",
+                    read_new=repo.read_worktree)
+            sys.stdout.write(out or ".\n")
+        elif args.cmd == "branch":
+            if args.name:
+                if not safe_branch(args.name): raise PawError(f"!branch:{args.name}")
+                if args.name in repo.branches(): raise PawError(f"!exists:{args.name}")
+                tip = repo.head_snapshot_id()
+                if tip: repo.load_snapshot(tip)
+                write_text(repo.den / "branches" / args.name, (tip + "\n") if tip else "")
+                print(f"+{args.name}")
+            else:
+                for name in repo.branches():
+                    print(("*" if name == repo.current_branch() else " ") + name)
+        elif args.cmd == "checkout":
+            print(op_checkout(repo, args.ref, force=args.force))
+        elif args.cmd == "show":
+            sid = repo.resolve(args.ref)
+            repo.load_snapshot(sid)  # HEAD/branch refs skip load in resolve
+            if human: print(json.dumps(repo.load_snapshot(sid), sort_keys=True, separators=(",", ":")))
+            else: print(read_text(repo.den / "snapshots" / f"{sid}.json").strip())
+        elif args.cmd == "verify":
+            problems = op_verify(repo)
+            print("\n".join(problems) if problems else "ok")
+            return 1 if problems else 0
+        elif args.cmd == "push":
+            print(op_push(repo, args.target))
+    except PawError as exc:
+        print(str(exc), file=sys.stderr); return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
