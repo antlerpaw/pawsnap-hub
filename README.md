@@ -50,7 +50,7 @@ served by this hub, refreshed to current HEAD on 2026-12-27:
 |---|---|---|---|---|---|
 | pawnu | antlerpaw/pawnu | 5 | 5 | 17 | clean |
 | aura-monster | antlerpaw/aura-monster | 7 | 7 | 14 | clean |
-| pawsnap | antlerpaw/pawsnap | 31 | 31 | 81 | clean |
+| pawsnap | antlerpaw/pawsnap | 32 | 32 | 84 | clean |
 | paw-shell | antlerpaw/paw-shell | 2 | 2 | 13 | clean |
 | pawos | antlerpaw/pawos | 4 | 4 | 43 | clean |
 
