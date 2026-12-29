@@ -44,15 +44,15 @@ clicking pages. Agents push constantly and in parallel. They need:
 ## Pilot migration (proof, not a mock)
 
 Five real repositories are migrated from git into PawSnap dens and
-served by this hub, refreshed to current HEAD on 2026-12-27:
+served by this hub, refreshed to current HEAD on 2026-12-29:
 
 | Den | Source | Commits | Snapshots | Blobs | Verify |
 |---|---|---|---|---|---|
-| pawnu | antlerpaw/pawnu | 5 | 5 | 17 | clean |
+| pawnu | antlerpaw/pawnu | 6 | 6 | 18 | clean |
 | aura-monster | antlerpaw/aura-monster | 7 | 7 | 14 | clean |
-| pawsnap | antlerpaw/pawsnap | 39 | 39 | 105 | clean |
-| paw-shell | antlerpaw/paw-shell | 2 | 2 | 13 | clean |
-| pawos | antlerpaw/pawos | 4 | 4 | 43 | clean |
+| pawsnap | antlerpaw/pawsnap | 55 | 55 | 151 | clean |
+| paw-shell | antlerpaw/paw-shell | 3 | 3 | 14 | clean |
+| pawos | antlerpaw/pawos | 5 | 5 | 44 | clean |
 
 Every den head was compared file by file against its git HEAD:
 all tracked files byte-identical, verify clean, origin git commit

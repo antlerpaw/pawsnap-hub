@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PawSnap — Antler &amp; Paw Labs</title>
+<style>body{font-family:system-ui,sans-serif;background:#14101c;color:#f3eaff;margin:0;display:grid;place-items:center;min-height:100vh}main{max-width:640px;padding:32px}h1{font-size:3rem;margin:0 0 8px}.paw{font-size:2rem}a{color:#ffb3d9}p{line-height:1.6}</style></head>
+<body><main><div class="paw">🐾</div><h1>PawSnap</h1>
+<p>Snapshotowy system kontroli wersji antlerpaw, pilot w Pythonie.</p><p lang="en">Snapshot-based version control by antlerpaw, Python pilot.</p>
+<p><a href="https://github.com/antlerpaw/pawsnap">Repo na GitHubie / GitHub repo</a> · <a href="https://antlerpaw.github.io/">Antler &amp; Paw Labs</a></p>
+<p><em>pex i senis</em></p></main></body></html>

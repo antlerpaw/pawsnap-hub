@@ -50,15 +50,15 @@ klikających strony. Agenci pushują stale i równolegle. Potrzebują:
 
 Pięć prawdziwych repozytoriów jest zmigrowanych z gita do nor PawSnap
 i serwowanych przez ten hub, odświeżonych do bieżącego HEAD
-2026-12-27:
+2026-12-29:
 
 | Nora | Źródło | Commity | Snapshoty | Bloby | Weryfikacja |
 |---|---|---|---|---|---|
-| pawnu | antlerpaw/pawnu | 5 | 5 | 17 | czysta |
+| pawnu | antlerpaw/pawnu | 6 | 6 | 18 | czysta |
 | aura-monster | antlerpaw/aura-monster | 7 | 7 | 14 | czysta |
-| pawsnap | antlerpaw/pawsnap | 39 | 39 | 105 | czysta |
-| paw-shell | antlerpaw/paw-shell | 2 | 2 | 13 | czysta |
-| pawos | antlerpaw/pawos | 4 | 4 | 43 | czysta |
+| pawsnap | antlerpaw/pawsnap | 55 | 55 | 151 | czysta |
+| paw-shell | antlerpaw/paw-shell | 3 | 3 | 14 | czysta |
+| pawos | antlerpaw/pawos | 5 | 5 | 44 | czysta |
 
 HEAD każdej nory porównano plik po pliku z jej HEAD w gicie: wszystkie
 śledzone pliki identyczne co do bajta, weryfikacja czysta, oryginalny

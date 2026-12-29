@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PawOS — Antler &amp; Paw Labs</title>
+<style>body{font-family:system-ui,sans-serif;background:#14101c;color:#f3eaff;margin:0;display:grid;place-items:center;min-height:100vh}main{max-width:640px;padding:32px}h1{font-size:3rem;margin:0 0 8px}.paw{font-size:2rem}a{color:#ffb3d9}p{line-height:1.6}</style></head>
+<body><main><div class="paw">🐾</div><h1>PawOS</h1>
+<p>Oryginalny system operacyjny antlerpaw: kernel, shell i desktop PawLang, bez Linuksa i BSD.</p><p lang="en">Original antlerpaw operating system: PawLang kernel, shell and desktop, no Linux, no BSD.</p>
+<p><a href="https://github.com/antlerpaw/pawos">Repo na GitHubie / GitHub repo</a> · <a href="https://antlerpaw.github.io/">Antler &amp; Paw Labs</a></p>
+<p><em>pex i senis</em></p></main></body></html>
