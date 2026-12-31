@@ -202,6 +202,56 @@ class HubApiTest(unittest.TestCase):
         self.assertIn("# demo", den["snapshots"][0]["diff"])
 
 
+class CorruptDataTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.den = hub.Den.create(self.tmp / "demo")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_broken_snapshot_is_reported_and_load_is_controlled(self):
+        path = self.den.store / "snapshots" / ("a" * 64 + ".json")
+        path.write_text("{broken", encoding="utf-8")
+        self.assertEqual(self.den.verify(), ["!bad-snap:aaaaaaaa"])
+        with self.assertRaisesRegex(hub.HubError, "invalid snapshot"):
+            self.den.load_snapshot("a" * 64)
+
+    def test_snapshot_wrong_field_types_do_not_crash_verify(self):
+        path = self.den.store / "snapshots" / ("b" * 64 + ".json")
+        path.write_text(json.dumps({"f": [], "p": 7}), encoding="utf-8")
+        self.assertIn("!bad-files:bbbbbbbb", self.den.verify())
+        self.assertIn("!bad-parents:bbbbbbbb", self.den.verify())
+        with self.assertRaisesRegex(hub.HubError, "files must map"):
+            self.den.load_snapshot("b" * 64)
+
+    def test_invalid_compact_origin_and_timestamp_are_tolerated(self):
+        expanded = hub.expand({"m": "x", "t": "bad", "f": {}, "o": []},
+                              "c" * 64)
+        self.assertEqual(expanded["time"], "bad")
+        self.assertIsNone(expanded["origin"])
+
+    def test_push_rejects_wrong_shapes_before_writing(self):
+        with self.assertRaisesRegex(hub.HubError, "files must map"):
+            self.den.push_snapshot("main", {"m": "x", "a": "y", "t": 1,
+                "f": []}, {})
+        with self.assertRaisesRegex(hub.HubError, "blobs must be an object"):
+            self.den.push_snapshot("main", {"m": "x", "a": "y", "t": 1,
+                "f": {}}, [])
+
+    def test_accounts_file_corruption_is_explicit(self):
+        path = self.tmp / "accounts.json"
+        path.write_text("[]", encoding="utf-8")
+        with self.assertRaisesRegex(hub.HubError, "expected object"):
+            hub.load_accounts(path)
+
+    def test_non_directory_dens_path_is_explicit(self):
+        path = self.tmp / "not-a-dir"
+        path.write_text("file", encoding="utf-8")
+        with self.assertRaisesRegex(hub.HubError, "not a directory"):
+            hub.list_dens(path)
+
+
 class CipherCorpusParityTest(unittest.TestCase):
     def test_corpus100_val_enc_dec_roundtrip(self):
         # every corpus example must validate and re-encode to itself

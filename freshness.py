@@ -21,13 +21,20 @@ from hub import Den, HubError, list_dens
 
 
 def git_out(repo: Path, *args: str) -> str | None:
-    r = subprocess.run(["git", "-C", str(repo), *args],
-                       capture_output=True, text=True)
+    try:
+        r = subprocess.run(["git", "-C", str(repo), *args],
+                           capture_output=True, text=True, check=False)
+    except (OSError, UnicodeError):
+        return None
     return r.stdout.strip() if r.returncode == 0 else None
 
 
 def check_den(den: Den, src_root: Path) -> dict:
-    row = {"den": den.name, "snapshots": len(den.snapshot_ids()),
+    try:
+        snapshot_count = len(den.snapshot_ids())
+    except OSError:
+        snapshot_count = 0
+    row = {"den": den.name, "snapshots": snapshot_count,
            "state": "unknown", "behind": None,
            "den_origin": None, "source_head": None}
     try:
@@ -36,12 +43,26 @@ def check_den(den: Den, src_root: Path) -> dict:
         row["state"] = f"no-head: {exc}"
         return row
     origin = head.get("origin") or {}
+    if not isinstance(origin, dict):
+        row["state"] = "invalid-origin"
+        return row
     row["den_origin"] = origin.get("commit")
-    if not row["den_origin"]:
+    if not isinstance(row["den_origin"], str) or not row["den_origin"]:
         row["state"] = "no-origin"
         return row
-    src = src_root / (origin.get("source_repo") or den.name)
-    if not (src / ".git").exists():
+    source_repo = origin.get("source_repo")
+    if source_repo is not None and (not isinstance(source_repo, str)
+                                    or Path(source_repo).name != source_repo
+                                    or source_repo in (".", "..")):
+        row["state"] = "invalid-origin"
+        return row
+    src = src_root / (source_repo or den.name)
+    try:
+        git_marker = src / ".git"
+        if not git_marker.exists():
+            row["state"] = "source-missing"
+            return row
+    except OSError:
         row["state"] = "source-missing"
         return row
     row["source_head"] = git_out(src, "rev-parse", "HEAD")

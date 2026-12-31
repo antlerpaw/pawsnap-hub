@@ -49,12 +49,25 @@ def snapshot_id(doc: dict) -> str:
 
 def expand(doc: dict, sid: str) -> dict:
     if "f" in doc or "m" in doc:
+        raw_time = doc.get("t", "")
+        try:
+            display_time = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(raw_time))
+                            if isinstance(raw_time, int) and not isinstance(raw_time, bool)
+                            else raw_time if isinstance(raw_time, str) else "")
+        except (OverflowError, OSError, ValueError):
+            display_time = ""
         out={"id":sid,"parents":doc.get("p",[]),"branch":doc.get("b","main"),
              "message":doc.get("m",""),"author":doc.get("a",""),
-             "time":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime(doc["t"])) if isinstance(doc.get("t"),int) else doc.get("t",""),
+             "time":display_time,
              "files":doc.get("f",{})}
         if "o" in doc:
-            o=doc["o"]; out["origin"]={"vcs":"git","commit":o[0],"source_repo":o[1]} if isinstance(o,list) else o
+            o=doc["o"]
+            if isinstance(o, list) and len(o) >= 2:
+                out["origin"]={"vcs":"git","commit":o[0],"source_repo":o[1]}
+            elif isinstance(o, dict):
+                out["origin"] = o
+            else:
+                out["origin"] = None
         return out
     return {**doc,"id":sid}
 
@@ -87,8 +100,18 @@ def load_accounts(path: Path | None) -> dict[str, dict]:
     """Private accounts file: {name: {display, role, token_sha256}}."""
     if not path or not Path(path).exists():
         return {}
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    return data.get("accounts", data)
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise HubError(f"invalid accounts file: {exc}", 500) from exc
+    if not isinstance(data, dict):
+        raise HubError("invalid accounts file: expected object", 500)
+    accounts = data.get("accounts", data)
+    if not isinstance(accounts, dict) or any(
+            not isinstance(name, str) or not isinstance(acc, dict)
+            for name, acc in accounts.items()):
+        raise HubError("invalid accounts file: accounts must map names to objects", 500)
+    return accounts
 
 
 def public_accounts(private: dict[str, dict]) -> list[dict]:
@@ -257,13 +280,24 @@ class Den:
         if d.exists():
             for p in sorted(d.iterdir()):
                 if p.is_file():
-                    tip = p.read_text(encoding="utf-8").strip()
+                    try:
+                        tip = p.read_text(encoding="utf-8").strip()
+                    except (OSError, UnicodeError) as exc:
+                        raise HubError(f"invalid branch {p.name}: {exc}", 500) from exc
+                    if tip and not HASH_RE.match(tip):
+                        raise HubError(f"invalid branch tip: {p.name}", 500)
                     out[p.name] = tip or None
         return out
 
     def head_branch(self) -> str:
         p = self.store / "HEAD"
-        return p.read_text(encoding="utf-8").strip() if p.exists() else "main"
+        try:
+            branch = p.read_text(encoding="utf-8").strip() if p.exists() else "main"
+        except (OSError, UnicodeError) as exc:
+            raise HubError(f"invalid HEAD: {exc}", 500) from exc
+        if not branch or not BRANCH_RE.match(branch) or ".." in branch:
+            raise HubError("invalid HEAD branch", 500)
+        return branch
 
     def snapshot_ids(self) -> list[str]:
         d = self.store / "snapshots"
@@ -281,8 +315,22 @@ class Den:
             raise HubError(f"no such snapshot: {ref}", 404)
         if len(matches) > 1:
             raise HubError(f"ambiguous snapshot prefix: {ref}", 409)
-        return expand(json.loads((self.store / "snapshots" / f"{matches[0]}.json")
-                          .read_text(encoding="utf-8")), matches[0])
+        try:
+            doc = json.loads((self.store / "snapshots" / f"{matches[0]}.json")
+                             .read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise HubError(f"invalid snapshot {matches[0][:8]}: {exc}", 500) from exc
+        if not isinstance(doc, dict):
+            raise HubError(f"invalid snapshot {matches[0][:8]}: expected object", 500)
+        files = doc.get("f", doc.get("files", {}))
+        parents = doc.get("p", doc.get("parents", []))
+        if not isinstance(files, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in files.items()):
+            raise HubError(f"invalid snapshot {matches[0][:8]}: files must map paths to hashes", 500)
+        if not isinstance(parents, list) or not all(isinstance(p, str) for p in parents):
+            raise HubError(f"invalid snapshot {matches[0][:8]}: parents must be a list", 500)
+        if any(not HASH_RE.match(h) for h in files.values()):
+            raise HubError(f"invalid snapshot {matches[0][:8]}: bad file hash", 500)
+        return expand(doc, matches[0])
 
     def history(self, ref: str = "HEAD") -> list[dict]:
         out, seen = [], set()
@@ -315,19 +363,43 @@ class Den:
     def verify(self) -> list[str]:
         problems = []
         for sid in self.snapshot_ids():
-            snap = json.loads((self.store / "snapshots" / f"{sid}.json")
-                              .read_text(encoding="utf-8"))
+            try:
+                snap = json.loads((self.store / "snapshots" / f"{sid}.json")
+                                  .read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                problems.append(f"!bad-snap:{sid[:8]}")
+                continue
+            if not isinstance(snap, dict):
+                problems.append(f"!bad-snap:{sid[:8]}")
+                continue
             if snapshot_id(snap) != sid:
                 problems.append(f"!snap:{sid[:8]}")
-            for rel, h in sorted(snap.get("f", snap.get("files", {})).items()):
+            files = snap.get("f", snap.get("files", {}))
+            parents = snap.get("p", snap.get("parents", []))
+            if not isinstance(files, dict):
+                problems.append(f"!bad-files:{sid[:8]}")
+                files = {}
+            if not isinstance(parents, list):
+                problems.append(f"!bad-parents:{sid[:8]}")
+                parents = []
+            for rel, h in sorted(files.items(), key=lambda item: str(item[0])):
+                if not isinstance(rel, str) or not isinstance(h, str) or not HASH_RE.match(h):
+                    problems.append(f"!bad-file:{sid[:8]}:{rel}")
+                    continue
                 blob = self.store / "blobs" / h
-                if not blob.exists():
+                try:
+                    data = blob.read_bytes()
+                except FileNotFoundError:
                     problems.append(f"!no-blob:{h[:8]}:{rel}")
-                elif sha256_hex(blob.read_bytes()) != h:
-                    problems.append(f"!blob:{h[:8]}:{rel}")
-            for parent in snap.get("p", snap.get("parents", [])):
-                if parent not in self.snapshot_ids():
-                    problems.append(f"!no-parent:{parent[:8]}")
+                except OSError:
+                    problems.append(f"!bad-blob:{h[:8]}:{rel}")
+                else:
+                    if sha256_hex(data) != h:
+                        problems.append(f"!blob:{h[:8]}:{rel}")
+            known = set(self.snapshot_ids())
+            for parent in parents:
+                if not isinstance(parent, str) or parent not in known:
+                    problems.append(f"!no-parent:{str(parent)[:8]}")
         return problems
 
     def diff(self, a_ref: str, b_ref: str) -> str:
@@ -378,6 +450,10 @@ class Den:
         """Accept one snapshot plus its blobs. Fast-forward only."""
         if not BRANCH_RE.match(branch) or ".." in branch:
             raise HubError(f"bad branch name: {branch}")
+        if not isinstance(doc, dict):
+            raise HubError("snapshot must be an object")
+        if not isinstance(blobs_b64, dict):
+            raise HubError("blobs must be an object")
         doc = dict(doc)
         if "f" in doc or "m" in doc:
             for field in ("m", "a", "t", "f"):
@@ -389,6 +465,15 @@ class Den:
                 if field not in doc: raise HubError(f"!field:{field}")
             doc.setdefault("branch", branch)
             files, parents = doc["files"], doc["parents"]
+        if not isinstance(files, dict) or not all(
+                isinstance(rel, str) and isinstance(h, str)
+                for rel, h in files.items()):
+            raise HubError("snapshot files must map paths to hashes")
+        if not isinstance(parents, list) or not all(isinstance(p, str) for p in parents):
+            raise HubError("snapshot parents must be a list")
+        if not all(isinstance(h, str) and isinstance(encoded, str)
+                   for h, encoded in blobs_b64.items()):
+            raise HubError("blobs must map hashes to base64 strings")
         sid = snapshot_id(doc)
         if doc.get("id") not in (None, sid):
             raise HubError("!id", 422)
@@ -406,6 +491,8 @@ class Den:
                 raise HubError(f"blob {h[:12]} does not hash to its name", 422)
             incoming[h] = data
         for rel, h in files.items():
+            if not HASH_RE.match(h):
+                raise HubError(f"bad file hash for {rel}")
             if h not in incoming and not (self.store / "blobs" / h).exists():
                 raise HubError(f"!no-blob:{h[:8]}:{rel}", 422)
         tip = self.branches().get(branch)
@@ -432,6 +519,8 @@ class Den:
 def list_dens(dens_dir: Path) -> list[Den]:
     if not dens_dir.exists():
         return []
+    if not dens_dir.is_dir():
+        raise HubError(f"dens path is not a directory: {dens_dir}", 500)
     return [Den(p) for p in sorted(dens_dir.iterdir())
             if p.is_dir() and (p / DEN / "den.json").exists()]
 
@@ -634,14 +723,22 @@ def make_handler(dens_dir: Path, token: str | None,
             self.send_bytes(json.dumps(obj,sort_keys=True,separators=(",",":")).encode()+b"\n", status)
 
         def read_json_body(self) -> dict:
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise HubError("invalid Content-Length", 400)
+            if length < 0:
+                raise HubError("invalid Content-Length", 400)
             if length > 64 * 1024 * 1024:
                 raise HubError("body too large", 413)
             raw = self.rfile.read(length) if length else b"{}"
             try:
-                return json.loads(raw)
+                value = json.loads(raw)
             except json.JSONDecodeError:
                 raise HubError("body is not JSON", 400)
+            if not isinstance(value, dict):
+                raise HubError("body must be a JSON object", 400)
+            return value
 
         def account_for_token(self) -> dict | None:
             auth = self.headers.get("Authorization") or ""

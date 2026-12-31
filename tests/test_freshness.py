@@ -50,6 +50,38 @@ class FreshnessTest(unittest.TestCase):
         self.assertEqual(row["state"], "source-missing")
         self.assertIsNone(row["behind"])
 
+    def test_empty_dens_directory_returns_no_rows(self):
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        self.assertEqual(freshness.check_all(empty, self.tmp), [])
+
+    def test_malformed_snapshot_becomes_no_head_state(self):
+        snap = self.tmp / "dens" / "src" / ".pawsnap" / "snapshots"
+        for path in snap.glob("*.json"):
+            path.write_text("not json", encoding="utf-8")
+        (row,) = self.rows()
+        self.assertTrue(row["state"].startswith("no-head: invalid snapshot"))
+
+    def test_invalid_origin_shape_is_classified(self):
+        den = self.tmp / "dens" / "src" / ".pawsnap"
+        snap_path = next((den / "snapshots").glob("*.json"))
+        import json
+        snap = json.loads(snap_path.read_text())
+        snap["o"] = "wrong-type"
+        snap_path.write_text(json.dumps(snap), encoding="utf-8")
+        (row,) = self.rows()
+        self.assertEqual(row["state"], "no-origin")
+
+    def test_origin_path_traversal_is_rejected(self):
+        den = self.tmp / "dens" / "src" / ".pawsnap"
+        snap_path = next((den / "snapshots").glob("*.json"))
+        import json
+        snap = json.loads(snap_path.read_text())
+        snap["o"][1] = "../outside"
+        snap_path.write_text(json.dumps(snap), encoding="utf-8")
+        (row,) = self.rows()
+        self.assertEqual(row["state"], "invalid-origin")
+
 
 if __name__ == "__main__":
     unittest.main()
