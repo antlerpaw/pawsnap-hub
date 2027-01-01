@@ -382,6 +382,28 @@ def player_friend(me, target, accept=False, path=None):
     if me not in b["requestsIn"]: b["requestsIn"].append(me)
     save_players(players, path); return {"ok": True, "state": "requested"}
 
+def player_delete(me, password, confirmation, path=None):
+    """Usuń konto po weryfikacji hasła i dokładnej nazwy."""
+    if not isinstance(me, str) or not PLAYER_RE.fullmatch(me):
+        raise HubError("Nieprawidłowa nazwa konta", 400)
+    if not isinstance(password, str) or not password or len(password) > 1024:
+        raise HubError("Podaj aktualne hasło", 400)
+    if confirmation != me:
+        raise HubError("Wpisz dokładną nazwę konta, aby potwierdzić usunięcie", 400)
+    players = load_players(path)
+    player = players.get(me)
+    if not player:
+        raise HubError("Konto nie istnieje", 404)
+    if not secrets.compare_digest(
+            _pw_hash(password, player["salt"], player["iter"]), player["hash"]):
+        raise HubError("Nieprawidłowe hasło", 401)
+    del players[me]
+    for other in players.values():
+        for field in ("friends", "requestsIn", "requestsOut"):
+            other[field] = [name for name in other[field] if name != me]
+    save_players(players, path)
+    return {"ok": True, "deleted": me}
+
 # --------------------------------------------------------------------------
 # den store
 # --------------------------------------------------------------------------
@@ -930,7 +952,7 @@ def make_handler(dens_dir: Path, token: str | None,
             self.send_response(204)
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
             self.end_headers()
 
         def do_POST(self):
@@ -938,6 +960,26 @@ def make_handler(dens_dir: Path, token: str | None,
                 self.route_post()
             except HubError as exc:
                 self.send_json({"error": str(exc)}, exc.status)
+
+        def do_DELETE(self):
+            try:
+                self.route_delete()
+            except HubError as exc:
+                self.send_json({"error": str(exc)}, exc.status)
+
+        def route_delete(self):
+            parts = [unquote(p) for p in urlparse(self.path).path.split("/") if p]
+            if parts != ["api", "v1", "players", "me"]:
+                raise HubError("Nie znaleziono endpointu", 404)
+            body = self.read_json_body()
+            auth = self.headers.get("Authorization") or ""
+            _, player = player_for_token(
+                auth[7:] if auth.startswith("Bearer ") else "")
+            if not player:
+                raise HubError("Zaloguj się, aby usunąć konto", 401)
+            result = player_delete(player["name"], body.get("password"),
+                                   body.get("confirm"))
+            return self.send_json(result)
 
         def route_get(self):
             parts = [unquote(p) for p in urlparse(self.path).path.split("/")

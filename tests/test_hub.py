@@ -559,6 +559,24 @@ class PlayersTest(unittest.TestCase):
                 self.assertEqual(status, 413)
                 status, _ = request("GET", "/api/v1/players/me")
                 self.assertEqual(status, 401)
+                status, error = request("DELETE", "/api/v1/players/me",
+                                        {"password":"wrong", "confirm":"player_one"},
+                                        one["token"])
+                self.assertEqual(status, 401)
+                status, error = request("DELETE", "/api/v1/players/me",
+                                        {"password":"long-secret", "confirm":"wrong"},
+                                        one["token"])
+                self.assertEqual(status, 400)
+                status, result = request("DELETE", "/api/v1/players/me",
+                                         {"password":"long-secret", "confirm":"player_one"},
+                                         one["token"])
+                self.assertEqual(status, 200)
+                self.assertEqual(result["deleted"], "player_one")
+                status, _ = request("GET", "/api/v1/players/me", token=one["token"])
+                self.assertEqual(status, 401)
+                remaining = json.loads(hub.PLAYERS_PATH.read_text())["players"]
+                self.assertNotIn("player_one", remaining)
+                self.assertNotIn("player_one", remaining["player_two"]["friends"])
             finally:
                 server.shutdown(); server.server_close(); hub.PLAYERS_PATH = old_path
 
@@ -577,6 +595,28 @@ class PlayersTest(unittest.TestCase):
                 hub.player_friend("janek", "ghost99", path=p)
             players, u = hub.player_for_token(r["token"], p)
             self.assertEqual(u["friends"], ["natka"])
+
+    def test_delete_player_cleans_relationships_and_revokes_session(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "players.json"
+            one = hub.player_register("janek", "secret123", p)
+            hub.player_register("natka", "secret123", p)
+            hub.player_friend("janek", "natka", path=p)
+            hub.player_friend("natka", "janek", accept=True, path=p)
+            players = hub.load_players(p)
+            players["janek"]["save"] = {"at":"now", "data":{"x":1}}
+            hub.save_players(players, p)
+            with self.assertRaisesRegex(hub.HubError, "dokładną nazwę"):
+                hub.player_delete("janek", "secret123", "Janek", p)
+            with self.assertRaisesRegex(hub.HubError, "hasło"):
+                hub.player_delete("janek", "bad-password", "janek", p)
+            result = hub.player_delete("janek", "secret123", "janek", p)
+            self.assertEqual(result, {"ok": True, "deleted": "janek"})
+            remaining = hub.load_players(p)
+            self.assertNotIn("janek", remaining)
+            self.assertEqual(remaining["natka"]["friends"], [])
+            self.assertEqual(remaining["natka"]["requestsIn"], [])
+            self.assertEqual(hub.player_for_token(one["token"], p), (None, None))
 
     def test_player_store_corruption_is_explicit_and_preserved(self):
         with tempfile.TemporaryDirectory() as td:
