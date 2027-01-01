@@ -34,6 +34,14 @@ const I18N = {
     truncated: "\n... truncated in static export",
     noDiff: "(no diff)", diffTruncated: "\n... diff truncated in static export",
     migrated: " - migrated from git {id}",
+    playerH: "Player account", playerP: "Create an account or log in to manage friends and cloud save.",
+    playerName: "Username", playerPassword: "Password", playerLogin: "Log in", playerRegister: "Create account",
+    friendName: "Friend username", friendAdd: "Send request", saveH: "Cloud save",
+    saveP: "Store a JSON save for this account. Invalid JSON stays in the editor.",
+    saveLoad: "Load cloud save", saveStore: "Save to cloud", playerLogged: "Signed in as {name}.",
+    playerSignedOut: "Create an account or log in to continue.", playerError: "Request failed: {error}",
+    friendIncoming: "Friend requests", friendAccept: "Accept", friendSent: "Request {state}.",
+    saveMissing: "No cloud save found.", saveLoaded: "Cloud save loaded.", saveSaved: "Cloud save stored.", saveBadJson: "Save must be valid JSON.",
   },
   pl: {
     tagline: "Hosting nor PawSnap najpierw dla agentów. Snapshoty, nie git. Każdy ekran to też czysty JSON dla agentów.",
@@ -60,6 +68,14 @@ const I18N = {
     truncated: "\n... ucięto w eksporcie statycznym",
     noDiff: "(brak diffa)", diffTruncated: "\n... diff ucięto w eksporcie statycznym",
     migrated: " - migrowano z gita {id}",
+    playerH: "Konto gracza", playerP: "Utwórz konto lub zaloguj się, aby zarządzać znajomymi i zapisem w chmurze.",
+    playerName: "Nazwa użytkownika", playerPassword: "Hasło", playerLogin: "Zaloguj", playerRegister: "Utwórz konto",
+    friendName: "Nazwa znajomego", friendAdd: "Wyślij prośbę", saveH: "Zapis w chmurze",
+    saveP: "Przechowuj zapis JSON na tym koncie. Błędny JSON pozostanie w edytorze.",
+    saveLoad: "Wczytaj zapis", saveStore: "Zapisz w chmurze", playerLogged: "Zalogowano jako {name}.",
+    playerSignedOut: "Utwórz konto lub zaloguj się, aby kontynuować.", playerError: "Błąd żądania: {error}",
+    friendIncoming: "Prośby o znajomość", friendAccept: "Akceptuj", friendSent: "Prośba: {state}.",
+    saveMissing: "Brak zapisu w chmurze.", saveLoaded: "Wczytano zapis.", saveSaved: "Zapisano w chmurze.", saveBadJson: "Zapis musi być poprawnym JSON-em.",
   },
   sz: {
     tagline: "c:PH PS LV",
@@ -85,6 +101,12 @@ const I18N = {
     binary: "c-PS ER UI", truncated: "c:PS PA",
     noDiff: "c?PS CM", diffTruncated: "c:PS PA",
     migrated: "d~PS MG GH",
+    playerH: "c:PH K", playerP: "c:PH K PU CM", playerName: "c:K", playerPassword: "c:K HX",
+    playerLogin: "c:K LV", playerRegister: "c:K +", friendName: "c:K", friendAdd: "c:K +",
+    saveH: "c:K PA", saveP: "c:K PA PU CM", saveLoad: "c:K PA LV", saveStore: "c:K PA +",
+    playerLogged: "c:K LV {name}", playerSignedOut: "c:K PU CM", playerError: "d-PH ER {error}",
+    friendIncoming: "c:K PU", friendAccept: "c:K T", friendSent: "c:K {state}",
+    saveMissing: "c-PS PA", saveLoaded: "c:PS PA", saveSaved: "c:K PA +", saveBadJson: "d-PH ER PA",
   },
 };
 
@@ -269,6 +291,74 @@ function renderAll(data) {
   });
   renderDens(data.dens);
 }
+
+const PLAYER_TOKEN_KEY = "pawsnap-player-token";
+let playerAccount = null;
+async function playerRequest(path, body) {
+  const token = localStorage.getItem(PLAYER_TOKEN_KEY);
+  const res = await fetch("api/v1/players/" + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {"Content-Type":"application/json", ...(token ? {Authorization:"Bearer " + token} : {})},
+    ...(body === undefined ? {} : {body:JSON.stringify(body)}),
+  });
+  let data;
+  try { data = await res.json(); } catch (_) { data = {}; }
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+function showPlayerError(err) { $("player-status").textContent = t("playerError", {error: err.message}); }
+function showPlayer(account) {
+  playerAccount = account;
+  $("player-tools").hidden = false;
+  $("player-identity").textContent = t("playerLogged", {name: account.display || account.name});
+  $("player-name").disabled = true;
+  $("player-password").disabled = true;
+  $("player-auth").querySelectorAll("button").forEach((b) => b.disabled = true);
+  $("friend-requests").replaceChildren();
+  if (account.requestsIn.length) {
+    const title = document.createElement("b"); title.textContent = t("friendIncoming");
+    $("friend-requests").append(title);
+    for (const name of account.requestsIn) {
+      const row = document.createElement("p");
+      const label = document.createElement("span"); label.textContent = name + " ";
+      const button = document.createElement("button"); button.type = "button"; button.textContent = t("friendAccept");
+      button.addEventListener("click", async () => {
+        try { const result = await playerRequest("friends/accept", {name}); account.friends.push(name); account.requestsIn = account.requestsIn.filter((x) => x !== name); showPlayer(account); $("player-status").textContent = t("friendSent", {state: result.state}); }
+        catch (err) { showPlayerError(err); }
+      });
+      row.append(label, button); $("friend-requests").append(row);
+    }
+  }
+}
+async function authenticate(kind) {
+  try {
+    const result = await playerRequest(kind, {name:$("player-name").value, password:$("player-password").value});
+    localStorage.setItem(PLAYER_TOKEN_KEY, result.token);
+    showPlayer(result.account);
+    $("player-status").textContent = t("playerLogged", {name: result.account.display || result.account.name});
+  } catch (err) { showPlayerError(err); }
+}
+$("player-auth").addEventListener("submit", (event) => { event.preventDefault(); authenticate("login"); });
+$("player-register").addEventListener("click", () => authenticate("register"));
+$("friend-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try { const result = await playerRequest("friends", {name:$("friend-name").value}); $("player-status").textContent = t("friendSent", {state:result.state}); }
+  catch (err) { showPlayerError(err); }
+});
+$("save-load").addEventListener("click", async () => {
+  try { const result = await playerRequest("save"); if (result.save === null || result.save === undefined) { $("player-status").textContent = t("saveMissing"); return; } $("player-save").value = JSON.stringify(result.save.data, null, 2); $("player-status").textContent = t("saveLoaded"); }
+  catch (err) { showPlayerError(err); }
+});
+$("save-store").addEventListener("click", async () => {
+  let save;
+  try { save = JSON.parse($("player-save").value); } catch (_) { $("player-status").textContent = t("saveBadJson"); return; }
+  try { await playerRequest("save", {save}); $("player-status").textContent = t("saveSaved"); }
+  catch (err) { showPlayerError(err); }
+});
+try {
+  if (localStorage.getItem(PLAYER_TOKEN_KEY)) playerRequest("me").then(({account}) => showPlayer(account)).catch(() => { localStorage.removeItem(PLAYER_TOKEN_KEY); $("player-status").textContent = t("playerSignedOut"); });
+  else $("player-status").textContent = t("playerSignedOut");
+} catch (_) { $("player-status").textContent = t("playerSignedOut"); }
 
 applyLang(lang);
 loadIndex().then((data) => {

@@ -510,6 +510,58 @@ class BoshEndpointTest(unittest.TestCase):
 
 
 class PlayersTest(unittest.TestCase):
+    def test_player_http_flow_register_friends_and_cloud_save(self):
+        with tempfile.TemporaryDirectory() as td:
+            old_path = hub.PLAYERS_PATH
+            hub.PLAYERS_PATH = Path(td) / "players.private.json"
+            server = hub.serve(Path(td) / "dens", "127.0.0.1", 0, token=None)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            port = server.server_address[1]
+            def request(method, path, body=None, token=None):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}{path}", method=method,
+                    data=json.dumps(body).encode() if body is not None else None,
+                    headers={"Content-Type":"application/json",
+                             **({"Authorization":"Bearer " + token} if token else {})})
+                try:
+                    with urllib.request.urlopen(req) as res:
+                        return res.status, json.loads(res.read())
+                except urllib.error.HTTPError as exc:
+                    return exc.code, json.loads(exc.read())
+            try:
+                status, one = request("POST", "/api/v1/players/register",
+                                      {"name":"player_one", "password":"long-secret"})
+                self.assertEqual(status, 201)
+                status, two = request("POST", "/api/v1/players/register",
+                                      {"name":"player_two", "password":"long-secret"})
+                self.assertEqual(status, 201)
+                status, _ = request("POST", "/api/v1/players/friends",
+                                    {"name":"player_two"}, one["token"])
+                self.assertEqual(status, 200)
+                status, _ = request("POST", "/api/v1/players/friends/accept",
+                                    {"name":"player_one"}, two["token"])
+                self.assertEqual(status, 200)
+                status, me = request("GET", "/api/v1/players/me", token=one["token"])
+                self.assertEqual(me["account"]["friends"], ["player_two"])
+                save = {"level": 4, "inventory": ["leaf", "stone"]}
+                status, _ = request("POST", "/api/v1/players/save",
+                                    {"save":save}, one["token"])
+                self.assertEqual(status, 200)
+                status, loaded = request("GET", "/api/v1/players/save", token=one["token"])
+                self.assertEqual(loaded["save"]["data"], save)
+                status, error = request("POST", "/api/v1/players/register",
+                                        {"name":"bad/name", "password":"long-secret"})
+                self.assertEqual(status, 400)
+                self.assertIn("username", error["error"])
+                status, error = request("POST", "/api/v1/players/save",
+                                        {"save":"x" * (1024 * 1024 + 1)}, one["token"])
+                self.assertEqual(status, 413)
+                status, _ = request("GET", "/api/v1/players/me")
+                self.assertEqual(status, 401)
+            finally:
+                server.shutdown(); server.server_close(); hub.PLAYERS_PATH = old_path
+
     def test_register_login_friends_save(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "players.private.json"

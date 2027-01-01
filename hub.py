@@ -303,9 +303,11 @@ def player_public(u):
             "requestsIn": u["requestsIn"], "requestsOut": u["requestsOut"]}
 
 def player_register(name, password, path=None):
-    name = str(name or "").strip().lower()
-    if not PLAYER_RE.match(name): raise HubError("username: 3-24 chars a-z0-9_-")
-    if not password or len(password) < 8: raise HubError("password: min 8 chars")
+    if not isinstance(name, str): raise HubError("username: 3-24 chars a-z0-9_-")
+    name = name.strip().lower()
+    if not PLAYER_RE.fullmatch(name): raise HubError("username: 3-24 chars a-z0-9_-")
+    if not isinstance(password, str) or not 8 <= len(password) <= 1024:
+        raise HubError("password: 8-1024 chars")
     players = load_players(path)
     if name in players: raise HubError("username taken", 409)
     salt = secrets.token_hex(16)
@@ -317,7 +319,10 @@ def player_register(name, password, path=None):
     return player_login(name, password, path)
 
 def player_login(name, password, path=None):
-    name = str(name or "").strip().lower()
+    if not isinstance(name, str) or not isinstance(password, str):
+        raise HubError("username and password must be text", 400)
+    name = name.strip().lower()
+    if len(password) > 1024: raise HubError("password too long", 400)
     players = load_players(path); u = players.get(name)
     if not u: raise HubError("no such account", 404)
     if not secrets.compare_digest(_pw_hash(password or "", u["salt"], u["iter"]), u["hash"]):
@@ -1056,6 +1061,14 @@ def make_handler(dens_dir: Path, token: str | None,
                     return self.send_json(player_friend(
                         u["name"], body.get("name"), accept=True))
                 if parts == ["api", "v1", "players", "save"]:
+                    try:
+                        encoded = json.dumps(body.get("save"),
+                                             separators=(",", ":"),
+                                             ensure_ascii=False)
+                    except (TypeError, ValueError, RecursionError) as exc:
+                        raise HubError("save must be JSON data", 400) from exc
+                    if len(encoded.encode("utf-8")) > 1024 * 1024:
+                        raise HubError("save too large (1 MiB maximum)", 413)
                     u["save"] = {"at": now_iso(), "data": body.get("save")}
                     save_players(players)
                     return self.send_json({"ok": True})

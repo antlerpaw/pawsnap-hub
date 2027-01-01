@@ -45,6 +45,31 @@
     <div id="account-list" class="den-grid"></div>
   </section>
 
+  <section id="player-account" class="card">
+    <h2 data-i18n="playerH">Player account</h2>
+    <p data-i18n="playerP">Create an account or log in to manage friends and cloud save.</p>
+    <form id="player-auth" class="player-form">
+      <label><span data-i18n="playerName">Username</span><input id="player-name" autocomplete="username" required maxlength="24"></label>
+      <label><span data-i18n="playerPassword">Password</span><input id="player-password" type="password" autocomplete="current-password" required minlength="8"></label>
+      <button type="submit" data-i18n="playerLogin">Log in</button>
+      <button type="button" id="player-register" data-i18n="playerRegister">Create account</button>
+    </form>
+    <p id="player-status" role="status" aria-live="polite"></p>
+    <div id="player-tools" hidden>
+      <p id="player-identity"></p>
+      <form id="friend-form" class="player-form">
+        <label><span data-i18n="friendName">Friend username</span><input id="friend-name" maxlength="24"></label>
+        <button type="submit" data-i18n="friendAdd">Send request</button>
+      </form>
+      <div id="friend-requests"></div>
+      <h3 data-i18n="saveH">Cloud save</h3>
+      <p data-i18n="saveP">Store a JSON save for this account. Invalid JSON stays in the editor.</p>
+      <textarea id="player-save" rows="8" spellcheck="false" aria-label="Cloud save JSON"></textarea>
+      <button type="button" id="save-load" data-i18n="saveLoad">Load cloud save</button>
+      <button type="button" id="save-store" data-i18n="saveStore">Save to cloud</button>
+    </div>
+  </section>
+
   <section id="dens" class="card">
     <h2 data-i18n="densH">Dens</h2>
     <div id="den-list" class="den-grid"></div>
