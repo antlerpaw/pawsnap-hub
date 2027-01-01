@@ -226,15 +226,69 @@ PLAYERS_PATH = Path(os.environ.get("PAWVERSE_PLAYERS", "players.private.json"))
 def load_players(path=None):
     path = Path(path or PLAYERS_PATH)
     if not path.exists(): return {}
-    try: return json.loads(path.read_text(encoding="utf-8")).get("players", {})
-    except Exception: return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise HubError(f"invalid players file: {exc}", 500) from exc
+    if not isinstance(data, dict):
+        raise HubError("invalid players file: expected object", 500)
+    players = data.get("players", data)
+    if not isinstance(players, dict):
+        raise HubError("invalid players file: players must be an object", 500)
+    for name, player in players.items():
+        if not isinstance(name, str) or not PLAYER_RE.fullmatch(name) or not isinstance(player, dict):
+            raise HubError("invalid players file: bad player entry", 500)
+        if player.get("name") != name:
+            raise HubError(f"invalid players file: name mismatch for {name}", 500)
+        profile = player.get("profile")
+        if not isinstance(profile, dict) or not isinstance(profile.get("display"), str):
+            raise HubError(f"invalid players file: bad profile for {name}", 500)
+        if (not isinstance(player.get("salt"), str)
+                or not re.fullmatch(r"[0-9a-f]{32}", player["salt"])
+                or not isinstance(player.get("hash"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", player["hash"])
+                or not isinstance(player.get("iter"), int)
+                or isinstance(player.get("iter"), bool)
+                or not 1 <= player["iter"] <= 2_000_000):
+            raise HubError(f"invalid players file: bad credentials for {name}", 500)
+        for field in ("friends", "requestsIn", "requestsOut"):
+            values = player.get(field)
+            if (not isinstance(values, list)
+                    or any(not isinstance(value, str) or not PLAYER_RE.fullmatch(value)
+                           for value in values)
+                    or len(values) != len(set(values))):
+                raise HubError(f"invalid players file: bad {field} for {name}", 500)
+        if "sessionHash" in player and (
+                not isinstance(player["sessionHash"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", player["sessionHash"])):
+            raise HubError(f"invalid players file: bad session for {name}", 500)
+        if "sessionExp" in player and (
+                not isinstance(player["sessionExp"], int)
+                or isinstance(player["sessionExp"], bool)):
+            raise HubError(f"invalid players file: bad session expiry for {name}", 500)
+    return players
 
 def save_players(players, path=None):
+    if not isinstance(players, dict):
+        raise HubError("players must be an object")
     path = Path(path or PLAYERS_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps({"players": players}, sort_keys=True) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    try:
+        with tmp.open("w", encoding="utf-8") as stream:
+            os.chmod(tmp, 0o600)
+            json.dump({"players": players}, stream, sort_keys=True,
+                      separators=(",", ":"))
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        tmp.replace(path)
+    except (OSError, TypeError, ValueError) as exc:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise HubError(f"could not save players file: {exc}", 500) from exc
     try: path.chmod(0o600)
     except OSError: pass
 

@@ -496,3 +496,40 @@ class PlayersTest(unittest.TestCase):
                 hub.player_friend("janek", "ghost99", path=p)
             players, u = hub.player_for_token(r["token"], p)
             self.assertEqual(u["friends"], ["natka"])
+
+    def test_player_store_corruption_is_explicit_and_preserved(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "players.json"
+            self.assertEqual(hub.load_players(p), {})
+            p.write_text("{broken", encoding="utf-8")
+            with self.assertRaisesRegex(hub.HubError, "invalid players file"):
+                hub.player_register("janek", "secret123", p)
+            self.assertEqual(p.read_text(encoding="utf-8"), "{broken")
+            p.write_text(json.dumps({"players": []}), encoding="utf-8")
+            with self.assertRaisesRegex(hub.HubError, "players must be an object"):
+                hub.load_players(p)
+
+    def test_player_store_rejects_malformed_credentials_and_lists(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "players.json"
+            hub.player_register("janek", "secret123", p)
+            players = json.loads(p.read_text(encoding="utf-8"))["players"]
+            players["janek"]["salt"] = "bad"
+            p.write_text(json.dumps({"players": players}), encoding="utf-8")
+            with self.assertRaisesRegex(hub.HubError, "bad credentials"):
+                hub.player_login("janek", "secret123", p)
+            players["janek"]["salt"] = "a" * 32
+            players["janek"]["friends"] = ["../bad"]
+            p.write_text(json.dumps({"players": players}), encoding="utf-8")
+            with self.assertRaisesRegex(hub.HubError, "bad friends"):
+                hub.load_players(p)
+
+    def test_player_store_writes_canonical_private_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "nested" / "players.json"
+            hub.player_register("janek", "secret123", p)
+            raw = p.read_text(encoding="utf-8")
+            self.assertTrue(raw.endswith("\n"))
+            self.assertNotIn(": ", raw)
+            self.assertEqual(sorted(p.parent.iterdir()), [p])
+            self.assertEqual(p.stat().st_mode & 0o777, 0o600)
