@@ -38,7 +38,7 @@ def git(repo: Path, *args: str) -> bytes:
 def commit_list(repo: Path, ref: str) -> list[dict]:
     fmt = SEP.join(["%H", "%P", "%an", "%at", "%B"]) + "\x1e"
     raw = git(repo, "log", "--reverse", "--topo-order",
-              f"--format={fmt}", ref).decode()
+              f"--format={fmt}", ref).decode("utf-8", errors="strict")
     commits = []
     for record in raw.split("\x1e"):
         record = record.strip("\n")
@@ -64,7 +64,10 @@ def tree_manifest(repo: Path, den: Den, sha: str,
             continue
         meta, path = entry.split(b"\t", 1)
         mode, kind, blob_sha = meta.decode().split()
-        rel = path.decode()
+        rel = path.decode("utf-8", errors="strict")
+        from hub import safe_relative_path
+        if not safe_relative_path(rel):
+            raise HubError(f"unsafe repository path: {rel!r}")
         if kind != "blob":
             skipped.append(f"{rel} ({kind}, submodule or tree entry)")
             continue
@@ -83,6 +86,8 @@ def migrate(source: Path, dest: Path, ref: str = "HEAD",
             branch: str = "main") -> dict:
     if not (source / ".git").exists():
         raise HubError(f"not a git repository: {source}")
+    if not branch or branch in (".", "..") or "/" in branch or "\\" in branch or ".." in branch:
+        raise HubError(f"bad branch name: {branch}")
     den = Den.create(dest)
     commits = commit_list(source, ref)
     if not commits:
@@ -119,7 +124,7 @@ def migrate(source: Path, dest: Path, ref: str = "HEAD",
         "head_files": len(head_files),
         "skipped": sorted(set(skipped)),
         "verify_problems": problems,
-        "id_map": id_map,
+        "id_map": {key: id_map[key] for key in sorted(id_map)},
     }
 
 

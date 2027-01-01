@@ -80,7 +80,8 @@ def check_den(den: Den, src_root: Path) -> dict:
 
 
 def check_all(dens_dir: Path, src_root: Path) -> list[dict]:
-    return [check_den(d, src_root) for d in list_dens(dens_dir)]
+    return [check_den(d, src_root) for d in sorted(list_dens(dens_dir),
+                                                    key=lambda den: den.name)]
 
 
 def main(argv=None) -> int:

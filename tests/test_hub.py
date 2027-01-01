@@ -251,6 +251,30 @@ class CorruptDataTest(unittest.TestCase):
         with self.assertRaisesRegex(hub.HubError, "not a directory"):
             hub.list_dens(path)
 
+    def test_manifest_rejects_traversal_and_absolute_paths(self):
+        sid = "c" * 64
+        path = self.den.store / "snapshots" / f"{sid}.json"
+        path.write_text(json.dumps({"f": {"../escape": "d" * 64}, "p": []}))
+        with self.assertRaisesRegex(hub.HubError, "files must map"):
+            self.den.load_snapshot(sid)
+        self.assertTrue(any(p.startswith("!bad-file:") for p in self.den.verify()))
+
+    def test_agents_schema_and_urls(self):
+        path = self.tmp / "agents.json"
+        path.write_text('{"GET":["/api/v1"]}', encoding="utf-8")
+        self.assertEqual(hub.load_agents(path)["GET"], ["/api/v1"])
+        path.write_text('{"GET":7}', encoding="utf-8")
+        with self.assertRaisesRegex(hub.HubError, "bad GET type"):
+            hub.load_agents(path)
+        self.assertTrue(hub.valid_http_url("https://example.org/a"))
+        for bad in ("javascript:alert(1)", "//example.org", "https://user@example.org", "https://example.org:443"):
+            self.assertFalse(hub.valid_http_url(bad), bad)
+
+    def test_export_index_rejects_duplicate_ids(self):
+        with self.assertRaisesRegex(hub.HubError, "duplicate or bad den id"):
+            hub.validate_export_data({"dens": [{"name": "demo"}, {"name": "demo"}]},
+                                     self.tmp, self.tmp)
+
 
 class CipherCorpusParityTest(unittest.TestCase):
     def test_corpus100_val_enc_dec_roundtrip(self):

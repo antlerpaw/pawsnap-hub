@@ -47,6 +47,70 @@ def snapshot_id(doc: dict) -> str:
     return sha256_hex(canonical(body))
 
 
+def safe_relative_path(value: str) -> bool:
+    """Accept portable den paths without traversal or platform ambiguities."""
+    if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
+        return False
+    path = Path(value)
+    return (not path.is_absolute() and all(part not in ("", ".", "..")
+                                            for part in value.split("/")))
+
+
+def valid_http_url(value: str) -> bool:
+    if not isinstance(value, str) or not value or any(ord(c) < 32 for c in value):
+        return False
+    try:
+        parsed = urlparse(value)
+        return (parsed.scheme in ("http", "https") and bool(parsed.hostname)
+                and parsed.username is None and parsed.password is None
+                and parsed.port is None)
+    except ValueError:
+        return False
+
+
+def validate_agents(data) -> dict:
+    if not isinstance(data, dict) or not all(isinstance(k, str) for k in data):
+        raise HubError("invalid agents.json: expected object", 500)
+    for method, routes in data.items():
+        if not isinstance(routes, (dict, list, str)):
+            raise HubError(f"invalid agents.json: bad {method} type", 500)
+        if isinstance(routes, list) and not all(isinstance(route, str) for route in routes):
+            raise HubError(f"invalid agents.json: bad {method} routes", 500)
+        if isinstance(routes, str) and not routes:
+            raise HubError(f"invalid agents.json: bad {method} value", 500)
+        if isinstance(routes, dict) and not all(isinstance(route, str) and route.startswith("/") for route in routes):
+            raise HubError(f"invalid agents.json: bad {method} route keys", 500)
+    return data
+
+
+def load_agents(path: Path | None = None) -> dict:
+    path = Path(path or WEB_DIR / "agents.json")
+    try:
+        return validate_agents(json.loads(path.read_text(encoding="utf-8")))
+    except HubError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise HubError(f"invalid agents.json: {exc}", 500) from exc
+
+
+def validate_export_data(index: dict, dens_dir: Path, out_dir: Path) -> dict:
+    if not isinstance(index, dict) or not isinstance(index.get("dens"), list):
+        raise HubError("invalid data/index.json: dens must be a list", 500)
+    seen = set()
+    for item in index["dens"]:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+            raise HubError("invalid data/index.json: den must have a name", 500)
+        name = item["name"]
+        if not NAME_RE.fullmatch(name) or name in seen:
+            raise HubError(f"invalid data/index.json: duplicate or bad den id: {name}", 500)
+        seen.add(name)
+    for field in ("source", "url", "homepage"):
+        value = index.get(field)
+        if value is not None and not valid_http_url(value):
+            raise HubError(f"invalid data/index.json: bad {field} URL", 500)
+    return index
+
+
 def expand(doc: dict, sid: str) -> dict:
     if "f" in doc or "m" in doc:
         raw_time = doc.get("t", "")
@@ -324,7 +388,7 @@ class Den:
             raise HubError(f"invalid snapshot {matches[0][:8]}: expected object", 500)
         files = doc.get("f", doc.get("files", {}))
         parents = doc.get("p", doc.get("parents", []))
-        if not isinstance(files, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in files.items()):
+        if not isinstance(files, dict) or not all(safe_relative_path(k) and isinstance(v, str) for k, v in files.items()):
             raise HubError(f"invalid snapshot {matches[0][:8]}: files must map paths to hashes", 500)
         if not isinstance(parents, list) or not all(isinstance(p, str) for p in parents):
             raise HubError(f"invalid snapshot {matches[0][:8]}: parents must be a list", 500)
@@ -383,7 +447,7 @@ class Den:
                 problems.append(f"!bad-parents:{sid[:8]}")
                 parents = []
             for rel, h in sorted(files.items(), key=lambda item: str(item[0])):
-                if not isinstance(rel, str) or not isinstance(h, str) or not HASH_RE.match(h):
+                if not safe_relative_path(rel) or not isinstance(h, str) or not HASH_RE.fullmatch(h):
                     problems.append(f"!bad-file:{sid[:8]}:{rel}")
                     continue
                 blob = self.store / "blobs" / h
@@ -466,7 +530,7 @@ class Den:
             doc.setdefault("branch", branch)
             files, parents = doc["files"], doc["parents"]
         if not isinstance(files, dict) or not all(
-                isinstance(rel, str) and isinstance(h, str)
+                safe_relative_path(rel) and isinstance(h, str)
                 for rel, h in files.items()):
             raise HubError("snapshot files must map paths to hashes")
         if not isinstance(parents, list) or not all(isinstance(p, str) for p in parents):
@@ -481,7 +545,7 @@ class Den:
         # every referenced blob must arrive or already be stored, and hash true
         incoming: dict[str, bytes] = {}
         for h, encoded in blobs_b64.items():
-            if not HASH_RE.match(h):
+            if not HASH_RE.fullmatch(h):
                 raise HubError(f"bad blob hash: {h}")
             try:
                 data = base64.b64decode(encoded, validate=True)
@@ -586,6 +650,7 @@ def export_static(dens_dir: Path, out_dir: Path,
     index = {"generated": now_iso(), "format": "pawsnap-hub-export/1",
              "accounts": public_accounts(accounts or {}),
              "dens": [d.summary() for d in dens]}
+    validate_export_data(index, dens_dir, out_dir)
     Den._write_json(out_dir / "index.json", index)
     for den in dens:
         Den._write_json(out_dir / "dens" / f"{den.name}.json", export_den(den))
@@ -797,7 +862,7 @@ def make_handler(dens_dir: Path, token: str | None,
             if parts == ["cipher.md"]:
                 return self.serve_web("cipher.md", "text/markdown; charset=utf-8")
             if parts == ["agents.json"]:
-                return self.send_json(AGENT_DOC)
+                return self.send_json(load_agents())
             if parts == ["xmpp", "http-bind"]:
                 # BOSH is POST-only; a browser GET gets a clear status
                 # instead of the hub 404 (Jan opened this URL, #gadka 1870)
@@ -829,7 +894,7 @@ def make_handler(dens_dir: Path, token: str | None,
                 raise HubError("not found, try /api/v1", 404)
             rest = parts[2:]
             if not rest:
-                return self.send_json(AGENT_DOC)
+                return self.send_json(load_agents())
             if rest == ["fetch"]:
                 qs = parse_qs(urlparse(self.path).query)
                 url = (qs.get("url") or [""])[0]
