@@ -241,7 +241,14 @@ def load_players(path=None):
         if player.get("name") != name:
             raise HubError(f"invalid players file: name mismatch for {name}", 500)
         profile = player.get("profile")
-        if not isinstance(profile, dict) or not isinstance(profile.get("display"), str):
+        if (not isinstance(profile, dict)
+                or not isinstance(profile.get("display"), str)
+                or not 1 <= len(profile["display"]) <= 24
+                or not isinstance(profile.get("icon"), str)
+                or not 1 <= len(profile["icon"]) <= 4
+                or not isinstance(profile.get("level"), int)
+                or isinstance(profile.get("level"), bool)
+                or profile["level"] < 1):
             raise HubError(f"invalid players file: bad profile for {name}", 500)
         if (not isinstance(player.get("salt"), str)
                 or not re.fullmatch(r"[0-9a-f]{32}", player["salt"])
@@ -266,6 +273,21 @@ def load_players(path=None):
                 not isinstance(player["sessionExp"], int)
                 or isinstance(player["sessionExp"], bool)):
             raise HubError(f"invalid players file: bad session expiry for {name}", 500)
+        if not isinstance(player.get("created"), str):
+            raise HubError(f"invalid players file: bad creation time for {name}", 500)
+        saved = player.get("save")
+        if saved is not None:
+            if (not isinstance(saved, dict)
+                    or not isinstance(saved.get("at"), str)
+                    or "data" not in saved):
+                raise HubError(f"invalid players file: bad cloud save for {name}", 500)
+            try:
+                encoded = json.dumps(saved["data"], separators=(",", ":"),
+                                     ensure_ascii=False)
+            except (TypeError, ValueError, RecursionError) as exc:
+                raise HubError(f"invalid players file: bad cloud save for {name}", 500) from exc
+            if len(encoded.encode("utf-8")) > 1024 * 1024:
+                raise HubError(f"invalid players file: cloud save too large for {name}", 500)
     return players
 
 def save_players(players, path=None):

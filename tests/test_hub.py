@@ -605,6 +605,27 @@ class PlayersTest(unittest.TestCase):
             with self.assertRaisesRegex(hub.HubError, "bad friends"):
                 hub.load_players(p)
 
+    def test_player_store_rejects_bad_profile_and_cloud_save(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "players.json"
+            hub.player_register("janek", "secret123", p)
+            players = json.loads(p.read_text(encoding="utf-8"))["players"]
+            players["janek"]["profile"]["level"] = True
+            p.write_text(json.dumps({"players": players}), encoding="utf-8")
+            with self.assertRaisesRegex(hub.HubError, "bad profile"):
+                hub.load_players(p)
+
+            players["janek"]["profile"]["level"] = 1
+            players["janek"]["save"] = {"at": "now"}
+            p.write_text(json.dumps({"players": players}), encoding="utf-8")
+            with self.assertRaisesRegex(hub.HubError, "bad cloud save"):
+                hub.load_players(p)
+
+            players["janek"]["save"] = {"at": "now", "data": "x" * (1024 * 1024 + 1)}
+            p.write_text(json.dumps({"players": players}), encoding="utf-8")
+            with self.assertRaisesRegex(hub.HubError, "cloud save too large"):
+                hub.load_players(p)
+
     def test_player_store_writes_canonical_private_file(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "nested" / "players.json"
