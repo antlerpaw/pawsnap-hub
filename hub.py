@@ -587,8 +587,16 @@ class Den:
                 safe_relative_path(rel) and isinstance(h, str)
                 for rel, h in files.items()):
             raise HubError("snapshot files must map paths to hashes")
-        if not isinstance(parents, list) or not all(isinstance(p, str) for p in parents):
-            raise HubError("snapshot parents must be a list")
+        # The hub only supports linear fast-forward history. Accepting extra
+        # parents here would silently create merge snapshots without checking
+        # their other ancestry (and README documents merges as unsupported).
+        if (not isinstance(parents, list) or len(parents) > 1
+                or not all(isinstance(p, str) and HASH_RE.fullmatch(p)
+                           for p in parents)):
+            raise HubError("snapshot parents must be a list with at most one valid id")
+        known_snapshots = set(self.snapshot_ids())
+        if any(parent not in known_snapshots for parent in parents):
+            raise HubError("snapshot parent does not exist", 422)
         if not all(isinstance(h, str) and isinstance(encoded, str)
                    for h, encoded in blobs_b64.items()):
             raise HubError("blobs must map hashes to base64 strings")

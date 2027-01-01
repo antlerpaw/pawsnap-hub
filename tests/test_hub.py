@@ -171,7 +171,7 @@ class HubApiTest(unittest.TestCase):
         self.assertEqual(status, 409)
         # blob that does not hash to its name
         doc = {"parents": [first], "branch": "main", "message": "x",
-               "author": "osaka", "time": "2026-12-27T01:00:00Z",
+               "author": "pedal", "time": "2026-12-27T01:00:00Z",
                "files": {"a.txt": sha(b"real")}}
         status, body = self.call(
             "POST", "/api/v1/dens/demo/snapshots",
@@ -179,6 +179,35 @@ class HubApiTest(unittest.TestCase):
              "blobs": {sha(b"real"): base64.b64encode(b"fake").decode()}},
             token="test-token")
         self.assertEqual(status, 422)
+
+    def test_push_rejects_merge_and_unknown_parent_before_writing(self):
+        self.call("POST", "/api/v1/dens", {"name": "demo"},
+                  token="test-token")
+        status, body = self.push("demo", [], {"a.txt": b"first\n"})
+        self.assertEqual(status, 201, body)
+        first = json.loads(self.call(
+            "GET", "/api/v1/dens/demo/snapshots")[1])["snapshots"][0]["id"]
+        data = b"second\n"
+        digest = sha(data)
+        doc = {"parents": [first, "f" * 64], "branch": "main",
+               "message": "merge attempt", "author": "pedal",
+               "time": "2026-12-27T01:00:00Z", "files": {"a.txt": digest}}
+        status, _ = self.call(
+            "POST", "/api/v1/dens/demo/snapshots",
+            {"snapshot": doc, "blobs": {digest: base64.b64encode(data).decode()}},
+            token="test-token")
+        self.assertEqual(status, 400)
+        self.assertEqual(len(json.loads(self.call(
+            "GET", "/api/v1/dens/demo/snapshots")[1])["snapshots"]), 1)
+
+        doc["parents"] = ["f" * 64]
+        status, _ = self.call(
+            "POST", "/api/v1/dens/demo/snapshots",
+            {"snapshot": doc, "blobs": {digest: base64.b64encode(data).decode()}},
+            token="test-token")
+        self.assertEqual(status, 422)
+        self.assertEqual(len(json.loads(self.call(
+            "GET", "/api/v1/dens/demo/snapshots")[1])["snapshots"]), 1)
         # missing blob
         status, body = self.call(
             "POST", "/api/v1/dens/demo/snapshots",
