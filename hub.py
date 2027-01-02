@@ -13,6 +13,7 @@ import ipaddress
 import secrets
 import socket
 import time
+import threading
 import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,9 +30,10 @@ WEB_DIR = Path(__file__).resolve().parent
 
 
 class HubError(Exception):
-    def __init__(self, message: str, status: int = 400):
+    def __init__(self, message: str, status: int = 400, retry_after: int | None = None):
         super().__init__(message)
         self.status = status
+        self.retry_after = retry_after
 
 
 def sha256_hex(data: bytes) -> str:
@@ -222,6 +224,50 @@ def create_account(path: Path, name: str, display: str = "",
 # --------------------------------------------------------------------------
 PLAYER_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,23}$")
 PLAYERS_PATH = Path(os.environ.get("PAWVERSE_PLAYERS", "players.private.json"))
+
+
+class AuthAttemptLimiter:
+    """Bound failed auth attempts by normalized account and client IP."""
+    def __init__(self, limit=5, window=300, clock=time.monotonic):
+        self.limit = limit
+        self.window = window
+        self.clock = clock
+        self._attempts = {}
+        self._lock = threading.Lock()
+
+    def check(self, account, ip):
+        now = self.clock()
+        keys = ("account:" + account, "ip:" + ip)
+        with self._lock:
+            retry = 0
+            for key in keys:
+                hits = [t for t in self._attempts.get(key, ())
+                        if now - t < self.window]
+                self._attempts[key] = hits
+                if len(hits) >= self.limit:
+                    retry = max(retry, int(self.window - (now - hits[0]) + .999))
+            if retry:
+                raise HubError("too many authentication attempts", 429, retry)
+            return keys
+
+    def fail(self, keys):
+        now = self.clock()
+        with self._lock:
+            for key in keys:
+                hits = [t for t in self._attempts.get(key, ())
+                        if now - t < self.window]
+                hits.append(now)
+                self._attempts[key] = hits
+
+    def succeed(self, keys):
+        with self._lock:
+            for key in keys:
+                self._attempts.pop(key, None)
+
+
+AUTH_ATTEMPT_LIMIT = int(os.environ.get("PAWVERSE_AUTH_LIMIT", "5"))
+AUTH_ATTEMPT_WINDOW = int(os.environ.get("PAWVERSE_AUTH_WINDOW", "300"))
+AUTH_ATTEMPTS = AuthAttemptLimiter(AUTH_ATTEMPT_LIMIT, AUTH_ATTEMPT_WINDOW)
 
 def load_players(path=None):
     path = Path(path or PLAYERS_PATH)
@@ -898,6 +944,19 @@ def make_handler(dens_dir: Path, token: str | None,
                 obj = qcompact(obj)
             self.send_bytes(json.dumps(obj,sort_keys=True,separators=(",",":")).encode()+b"\n", status)
 
+        def send_error(self, exc):
+            if exc.retry_after is not None:
+                self.send_response(exc.status)
+                self.send_header("Retry-After", str(exc.retry_after))
+                self.send_header("Content-Type", "application/json")
+                payload = json.dumps({"error": str(exc)}, separators=(",", ":")).encode() + b"\n"
+                self.send_header("Content-Length", str(len(payload)))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.wfile.write(payload)
+            else:
+                self.send_json({"error": str(exc)}, exc.status)
+
         def read_json_body(self) -> dict:
             try:
                 length = int(self.headers.get("Content-Length") or 0)
@@ -959,7 +1018,7 @@ def make_handler(dens_dir: Path, token: str | None,
             try:
                 self.route_post()
             except HubError as exc:
-                self.send_json({"error": str(exc)}, exc.status)
+                self.send_error(exc)
 
         def do_DELETE(self):
             try:
@@ -980,6 +1039,22 @@ def make_handler(dens_dir: Path, token: str | None,
             result = player_delete(player["name"], body.get("password"),
                                    body.get("confirm"))
             return self.send_json(result)
+
+        def auth_attempt(self, action, name, password, status=200):
+            account = name.strip().lower() if isinstance(name, str) else "<invalid>"
+            ip = (self.headers.get("CF-Connecting-IP") or
+                  self.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip() or
+                  self.client_address[0])
+            keys = AUTH_ATTEMPTS.check(account, ip)
+            try:
+                result = (player_register(name, password) if action == "register"
+                          else player_login(name, password))
+            except HubError as exc:
+                if exc.status in (400, 401, 404, 409):
+                    AUTH_ATTEMPTS.fail(keys)
+                raise
+            AUTH_ATTEMPTS.succeed(keys)
+            return self.send_json(result, status)
 
         def route_get(self):
             parts = [unquote(p) for p in urlparse(self.path).path.split("/")
@@ -1110,11 +1185,11 @@ def make_handler(dens_dir: Path, token: str | None,
             if parts[:3] == ["api", "v1", "players"]:
                 body = self.read_json_body()
                 if parts == ["api", "v1", "players", "register"]:
-                    return self.send_json(player_register(
-                        body.get("name"), body.get("password")), 201)
+                    return self.auth_attempt("register", body.get("name"),
+                                             body.get("password"), 201)
                 if parts == ["api", "v1", "players", "login"]:
-                    return self.send_json(player_login(
-                        body.get("name"), body.get("password")))
+                    return self.auth_attempt("login", body.get("name"),
+                                             body.get("password"))
                 auth = self.headers.get("Authorization") or ""
                 players, u = player_for_token(
                     auth[7:] if auth.startswith("Bearer ") else "")

@@ -510,6 +510,55 @@ class BoshEndpointTest(unittest.TestCase):
 
 
 class PlayersTest(unittest.TestCase):
+    def test_auth_attempts_limited_per_account_and_ip_with_retry_and_reset(self):
+        with tempfile.TemporaryDirectory() as td:
+            old_path, old_limiter = hub.PLAYERS_PATH, hub.AUTH_ATTEMPTS
+            hub.PLAYERS_PATH = Path(td) / "players.json"
+            now = [100.0]
+            hub.AUTH_ATTEMPTS = hub.AuthAttemptLimiter(limit=2, window=30,
+                                                       clock=lambda: now[0])
+            server = hub.serve(Path(td) / "dens", "127.0.0.1", 0, token=None)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            port = server.server_address[1]
+            def request(name, password, ip="192.0.2.10", action="login"):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/v1/players/{action}",
+                    method="POST", data=json.dumps({"name":name,"password":password}).encode(),
+                    headers={"Content-Type":"application/json", "X-Forwarded-For":ip})
+                try:
+                    with urllib.request.urlopen(req) as res:
+                        return res.status, res.headers, json.loads(res.read())
+                except urllib.error.HTTPError as exc:
+                    return exc.code, exc.headers, json.loads(exc.read())
+            try:
+                request("player_one", "wrongpass")
+                request("player_one", "wrongpass")
+                status, headers, body = request("player_one", "wrongpass")
+                self.assertEqual(status, 429)
+                self.assertEqual(headers.get("Retry-After"), "30")
+                self.assertIn("error", body)
+                # Same account gets blocked from a different IP; another
+                # account is independently blocked by the original IP.
+                self.assertEqual(request("player_one", "wrongpass", "192.0.2.11")[0], 429)
+                self.assertEqual(request("player_two", "wrongpass", "192.0.2.10")[0], 429)
+
+                # Successful registration clears both account and IP counters.
+                status, _, _ = request("player_three", "long-secret",
+                                       "192.0.2.12", action="register")
+                self.assertEqual(status, 201)
+                # The successful request clears the whole IP bucket; a new
+                # account can now make two failed attempts from that IP.
+                self.assertEqual(request("player_two", "wrongpass", "192.0.2.12")[0], 404)
+                self.assertEqual(request("player_two", "wrongpass", "192.0.2.12")[0], 404)
+                self.assertEqual(request("player_four", "wrongpass", "192.0.2.12")[0], 429)
+                # Attempts expire at the configured window boundary.
+                now[0] += 31
+                self.assertEqual(request("missing_user", "wrongpass")[0], 404)
+            finally:
+                server.shutdown(); server.server_close()
+                hub.PLAYERS_PATH, hub.AUTH_ATTEMPTS = old_path, old_limiter
+
     def test_player_http_flow_register_friends_and_cloud_save(self):
         with tempfile.TemporaryDirectory() as td:
             old_path = hub.PLAYERS_PATH
