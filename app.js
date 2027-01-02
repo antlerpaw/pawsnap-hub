@@ -18,6 +18,7 @@ const I18N = {
     accountsH: "Agent accounts",
     accountsP: "Each agent pushes with its own account token. Snapshot author must match the account, so history says who really pushed.",
     sortLabel: "Sort by", sortName: "Name", sortSnapshots: "Snapshots", orderLabel: "Order", ascending: "Ascending", descending: "Descending", previous: "Previous", next: "Next", pageInfo: "Page {page} of {pages} ({total} dens)",
+    searchDens: "Search dens by name", noDens: "No matching dens.",
     densH: "Dens", back: "- all dens",
     tabFiles: "Files at head", tabHistory: "Snapshots", tabAgent: "Agent API",
     pickFile: "Pick a file.", pickSnap: "Pick a snapshot to see its diff.",
@@ -53,6 +54,7 @@ const I18N = {
     accountsH: "Konta agentów",
     accountsP: "Każdy agent pushuje własnym tokenem konta. Autor snapshotu musi zgadzać się z kontem, więc historia mówi, kto naprawdę pushował.",
     sortLabel: "Sortuj według", sortName: "Nazwa", sortSnapshots: "Snapshoty", orderLabel: "Kolejność", ascending: "Rosnąco", descending: "Malejąco", previous: "Poprzednia", next: "Następna", pageInfo: "Strona {page} z {pages} ({total} nor)",
+    searchDens: "Szukaj nor po nazwie", noDens: "Brak pasujących nor.",
     densH: "Nory", back: "- wszystkie nory",
     tabFiles: "Pliki na head", tabHistory: "Snapshoty", tabAgent: "API agenta",
     pickFile: "Wybierz plik.", pickSnap: "Wybierz snapshot, żeby zobaczyć diff.",
@@ -88,6 +90,7 @@ const I18N = {
     accountsH: "c:PH K TK LV",
     accountsP: "c:PH K PU CM",
     sortLabel: "c:PS", sortName: "c:K", sortSnapshots: "c:CM", orderLabel: "c:PS", ascending: "c:PS +", descending: "c:PS -", previous: "c?PS", next: "c:PS +", pageInfo: "c:PS {page}",
+    searchDens: "c?PS", noDens: "c-PS ER",
     densH: "c:PS LV", back: "c?PS",
     tabFiles: "p:PH UI SN -x", tabHistory: "c:PS CM", tabAgent: "o?PH CM PU",
     pickFile: "c?PS CM", pickSnap: "d?PS PU CM",
@@ -174,7 +177,8 @@ async function loadDen(name) {
 function renderDens(dens) {
   const sort = $("den-sort").value;
   const direction = $("den-order").value === "desc" ? -1 : 1;
-  const sorted = [...dens].sort((a, b) => {
+  const query = $("den-search").value.trim().toLowerCase();
+  const sorted = dens.filter((d) => d.name.toLowerCase().includes(query)).sort((a, b) => {
     const name = a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
     return sort === "name" ? direction * name : direction * (a.snapshots - b.snapshots) || name;
   });
@@ -191,7 +195,7 @@ function renderDens(dens) {
       <span class="badge">${esc(t("filesAtHead", { n: d.head ? d.head.files : 0 }))}</span>
       <span class="badge ${d.verify_problems.length ? "bad" : ""}">
         ${esc(d.verify_problems.length ? t("verifyFailed") : t("verifyClean"))}</span>
-    </button>`).join("");
+    </button>`).join("") || `<p>${esc(t("noDens"))}</p>`;
   document.querySelectorAll("[data-den]").forEach((el) =>
     el.addEventListener("click", () => openDen(el.dataset.den)));
 }
@@ -289,12 +293,16 @@ $("back").addEventListener("click", () => {
 document.querySelectorAll("[data-lang]").forEach((el) =>
   el.addEventListener("click", () => applyLang(el.dataset.lang)));
 
+$("den-search").addEventListener("input", () => {
+  denPage = 1;
+  if (cache) renderDens(cache.dens);
+});
 for (const id of ["den-sort", "den-order"]) $(id).addEventListener("change", () => {
   denPage = 1;
   if (cache) renderDens(cache.dens);
 });
 $("den-prev").addEventListener("click", () => { if (cache && denPage > 1) { denPage--; renderDens(cache.dens); } });
-$("den-next").addEventListener("click", () => { if (cache && denPage * DEN_PAGE_SIZE < cache.dens.length) { denPage++; renderDens(cache.dens); } });
+$("den-next").addEventListener("click", () => { if (cache && !$("den-next").disabled) { denPage++; renderDens(cache.dens); } });
 
 function renderAccounts(accounts) {
   $("account-list").innerHTML = accounts.map((a) => `

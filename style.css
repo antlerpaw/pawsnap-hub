@@ -72,5 +72,5 @@ nav .lang { margin-right:14px; }
 #player-status:empty { display:none; }
 
 .den-controls { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:12px 0; }
-.den-controls select, .den-controls button { background:#2b2040; color:var(--ink); border:2px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; }
+.den-controls input, .den-controls select, .den-controls button { background:#2b2040; color:var(--ink); border:2px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; }
 .den-controls button:disabled { opacity:.5; }

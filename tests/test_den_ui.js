@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('app.js', 'utf8');
-const render = source.slice(source.indexOf('function renderDens('), source.indexOf('function renderDenMeta(')) + source.slice(source.indexOf('for (const id of ["den-sort"'), source.indexOf('function renderAccounts('));
-const elements = Object.fromEntries(['den-sort', 'den-order', 'den-prev', 'den-next', 'den-page', 'den-list'].map(id => [id, {
+const render = source.slice(source.indexOf('function renderDens('), source.indexOf('function renderDenMeta(')) + source.slice(source.indexOf('$("den-search").addEventListener'), source.indexOf('function renderAccounts('));
+const elements = Object.fromEntries(['den-search', 'den-sort', 'den-order', 'den-prev', 'den-next', 'den-page', 'den-list'].map(id => [id, {
   value: '', disabled: false, textContent: '', innerHTML: '',
   addEventListener(event, fn) { this[event] = fn; },
 }]));
@@ -33,3 +33,19 @@ assert.ok(elements['den-list'].innerHTML.indexOf('den-11') < elements['den-list'
 context.renderDens([]);
 assert.equal(elements['den-page'].textContent, '1/1/0');
 assert.equal(elements['den-next'].disabled, true);
+
+// Filtering resets pagination, ignores case and whitespace, and preserves sorting.
+elements['den-search'].value = ' DEN-1 ';
+elements['den-search'].input();
+assert.equal(elements['den-page'].textContent, '1/1/2');
+assert.equal(elements['den-next'].disabled, true);
+assert.match(elements['den-list'].innerHTML, /den-11/);
+assert.doesNotMatch(elements['den-list'].innerHTML, /den-09/);
+assert.ok(elements['den-list'].innerHTML.indexOf('den-11') < elements['den-list'].innerHTML.indexOf('den-10'));
+elements['den-search'].value = 'missing';
+elements['den-search'].input();
+assert.equal(elements['den-page'].textContent, '1/1/0');
+assert.match(elements['den-list'].innerHTML, /noDens/);
+elements['den-search'].value = '';
+elements['den-search'].input();
+assert.equal(elements['den-page'].textContent, '1/2/12');
