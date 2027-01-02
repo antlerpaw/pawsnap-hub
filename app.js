@@ -17,7 +17,7 @@ const I18N = {
     loading: "Loading dens...",
     accountsH: "Agent accounts",
     accountsP: "Each agent pushes with its own account token. Snapshot author must match the account, so history says who really pushed.",
-    sortLabel: "Sort by", sortName: "Name", sortSnapshots: "Snapshots", orderLabel: "Order", ascending: "Ascending", descending: "Descending", previous: "Previous", next: "Next", pageInfo: "Page {page} of {pages} ({total} dens)",
+    sortLabel: "Sort by", sortName: "Name", sortSnapshots: "Snapshots", sortUpdated: "Updated", orderLabel: "Order", ascending: "Ascending", descending: "Descending", previous: "Previous", next: "Next", pageInfo: "Page {page} of {pages} ({total} dens)",
     searchDens: "Search dens by name", noDens: "No matching dens.",
     densH: "Dens", back: "- all dens",
     tabFiles: "Files at head", tabHistory: "Snapshots", tabAgent: "Agent API",
@@ -53,7 +53,7 @@ const I18N = {
     loading: "Wczytywanie nor...",
     accountsH: "Konta agentów",
     accountsP: "Każdy agent pushuje własnym tokenem konta. Autor snapshotu musi zgadzać się z kontem, więc historia mówi, kto naprawdę pushował.",
-    sortLabel: "Sortuj według", sortName: "Nazwa", sortSnapshots: "Snapshoty", orderLabel: "Kolejność", ascending: "Rosnąco", descending: "Malejąco", previous: "Poprzednia", next: "Następna", pageInfo: "Strona {page} z {pages} ({total} nor)",
+    sortLabel: "Sortuj według", sortName: "Nazwa", sortSnapshots: "Snapshoty", sortUpdated: "Data aktualizacji", orderLabel: "Kolejność", ascending: "Rosnąco", descending: "Malejąco", previous: "Poprzednia", next: "Następna", pageInfo: "Strona {page} z {pages} ({total} nor)",
     searchDens: "Szukaj nor po nazwie", noDens: "Brak pasujących nor.",
     densH: "Nory", back: "- wszystkie nory",
     tabFiles: "Pliki na head", tabHistory: "Snapshoty", tabAgent: "API agenta",
@@ -89,7 +89,7 @@ const I18N = {
     loading: "o?PH UI MB",
     accountsH: "c:PH K TK LV",
     accountsP: "c:PH K PU CM",
-    sortLabel: "c:PS", sortName: "c:K", sortSnapshots: "c:CM", orderLabel: "c:PS", ascending: "c:PS +", descending: "c:PS -", previous: "c?PS", next: "c:PS +", pageInfo: "c:PS {page}",
+    sortLabel: "c:PS", sortName: "c:K", sortSnapshots: "c:CM", sortUpdated: "c:CM PS", orderLabel: "c:PS", ascending: "c:PS +", descending: "c:PS -", previous: "c?PS", next: "c:PS +", pageInfo: "c:PS {page}",
     searchDens: "c?PS", noDens: "c-PS ER",
     densH: "c:PS LV", back: "c?PS",
     tabFiles: "p:PH UI SN -x", tabHistory: "c:PS CM", tabAgent: "o?PH CM PU",
@@ -174,13 +174,24 @@ async function loadDen(name) {
   }
 }
 
+function denUpdated(den) {
+  const value = den.head && den.head.time;
+  if (typeof value !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/.test(value) || Number(value.slice(0, 4)) < 1000) return null;
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date.toISOString() === value.replace("Z", ".000Z") ? value : null;
+}
+
 function renderDens(dens) {
   const sort = $("den-sort").value;
   const direction = $("den-order").value === "desc" ? -1 : 1;
   const query = $("den-search").value.trim().toLowerCase();
   const sorted = dens.filter((d) => d.name.toLowerCase().includes(query)).sort((a, b) => {
     const name = a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-    return sort === "name" ? direction * name : direction * (a.snapshots - b.snapshots) || name;
+    if (sort === "name") return direction * name;
+    if (sort === "snapshots") return direction * (a.snapshots - b.snapshots) || name;
+    const aTime = denUpdated(a), bTime = denUpdated(b);
+    if (aTime === null || bTime === null) return aTime === bTime ? name : aTime === null ? 1 : -1;
+    return direction * (aTime < bTime ? -1 : aTime > bTime ? 1 : 0) || name;
   });
   const pages = Math.max(1, Math.ceil(sorted.length / DEN_PAGE_SIZE));
   denPage = Math.min(denPage, pages);

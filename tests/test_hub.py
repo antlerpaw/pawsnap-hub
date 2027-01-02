@@ -109,15 +109,42 @@ class HubApiTest(unittest.TestCase):
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read()
 
-    def push(self, den, parents, files, message="snap"):
+    def push(self, den, parents, files, message="snap", timestamp=1798332000):
         blobs = {sha(data): base64.b64encode(data).decode()
                  for data in files.values()}
-        doc = {"m": message, "a": "osaka", "t": 1798332000,
+        doc = {"m": message, "a": "osaka", "t": timestamp,
                "f": {p: sha(d) for p, d in files.items()}}
         if parents: doc["p"] = parents
         return self.call("POST", f"/api/v1/dens/{den}/snapshots",
                          {"b": "main", "s": doc, "bl": blobs},
                          token="test-token")
+
+    def test_den_updated_sort_and_pagination(self):
+        for name in ("alpha", "beta", "gamma", "empty"):
+            self.call("POST", "/api/v1/dens", {"name": name}, token="test-token")
+        self.push("alpha", [], {}, timestamp=1798332000)
+        self.push("beta", [], {}, timestamp=1798333000)
+        self.push("gamma", [], {}, timestamp=1798332000)
+        for order, expected in (("asc", ["alpha", "gamma", "beta", "empty"]),
+                                ("desc", ["beta", "alpha", "gamma", "empty"])):
+            names = []
+            for page in (1, 2):
+                status, body = self.call("GET", f"/api/v1/dens?sort=updated&order={order}&per_page=2&page={page}")
+                self.assertEqual(status, 200)
+                result = json.loads(body)
+                self.assertEqual((result["sort"], result["total"]), ("updated", 4))
+                names.extend(d["name"] for d in result["dens"])
+            self.assertEqual(names, expected)
+        for query in ("sort=", "sort=updated&sort=name", "sort=UPDATED"):
+            self.assertEqual(self.call("GET", "/api/v1/dens?" + query)[0], 400)
+
+    def test_updated_sort_invalid_dates_last(self):
+        items = [{"name": "bad", "head": {"time": "2026-02-30T00:00:00Z"}},
+                 {"name": "empty", "head": None},
+                 {"name": "valid", "head": {"time": "2026-02-28T00:00:00Z"}}]
+        for order in ("asc", "desc"):
+            result = hub.paginate_dens(items, "sort=updated&order=" + order)
+            self.assertEqual([d["name"] for d in result["dens"]], ["valid", "bad", "empty"])
 
     def test_agent_flow_create_push_read_diff_verify(self):
         status, _ = self.call("POST", "/api/v1/dens", {"name": "demo"})

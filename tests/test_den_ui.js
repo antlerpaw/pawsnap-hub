@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('app.js', 'utf8');
-const render = source.slice(source.indexOf('function renderDens('), source.indexOf('function renderDenMeta(')) + source.slice(source.indexOf('$("den-search").addEventListener'), source.indexOf('function renderAccounts('));
+const render = source.slice(source.indexOf('function denUpdated('), source.indexOf('function renderDenMeta(')) + source.slice(source.indexOf('$("den-search").addEventListener'), source.indexOf('function renderAccounts('));
 const elements = Object.fromEntries(['den-search', 'den-sort', 'den-order', 'den-prev', 'den-next', 'den-page', 'den-list'].map(id => [id, {
   value: '', disabled: false, textContent: '', innerHTML: '',
   addEventListener(event, fn) { this[event] = fn; },
@@ -49,3 +49,24 @@ assert.match(elements['den-list'].innerHTML, /noDens/);
 elements['den-search'].value = '';
 elements['den-search'].input();
 assert.equal(elements['den-page'].textContent, '1/2/12');
+
+// Update order combines with search, pagination, ties and missing dates.
+dens.forEach((d, i) => { d.head = i < 10 ? {time: `2026-12-${String(i + 1).padStart(2, '0')}T00:00:00Z`, message: ''} : null; });
+dens[1].head.time = dens[0].head.time;
+assert.equal(context.denUpdated({head: {time: '2026-02-30T00:00:00Z'}}), null);
+assert.equal(context.denUpdated({head: null}), null);
+elements['den-sort'].value = 'updated';
+elements['den-order'].value = 'desc';
+elements['den-sort'].change();
+assert.ok(elements['den-list'].innerHTML.indexOf('den-09') < elements['den-list'].innerHTML.indexOf('den-00'));
+assert.ok(elements['den-list'].innerHTML.indexOf('den-00') < elements['den-list'].innerHTML.indexOf('den-01'));
+elements['den-next'].click();
+assert.match(elements['den-list'].innerHTML, /den-10/);
+elements['den-order'].value = 'asc';
+elements['den-order'].change();
+assert.equal(elements['den-page'].textContent, '1/2/12');
+assert.ok(elements['den-list'].innerHTML.indexOf('den-00') < elements['den-list'].innerHTML.indexOf('den-09'));
+elements['den-search'].value = 'DEN-1';
+elements['den-search'].input();
+assert.equal(elements['den-page'].textContent, '1/1/2');
+assert.ok(elements['den-list'].innerHTML.indexOf('den-10') < elements['den-list'].innerHTML.indexOf('den-11'));

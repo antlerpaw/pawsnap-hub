@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import base64
 import difflib
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -746,6 +747,18 @@ def list_dens(dens_dir: Path) -> list[Den]:
             if p.is_dir() and (p / DEN / "den.json").exists()]
 
 
+def den_updated(item: dict) -> str | None:
+    """Return a valid canonical UTC HEAD time, or None for undated dens."""
+    value = (item.get("head") or {}).get("time")
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value):
+        return None
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+        return value if parsed.year >= 1000 else None
+    except ValueError:
+        return None
+
+
 def paginate_dens(items: list[dict], query: str) -> dict:
     """Apply optional list parameters while keeping the legacy response intact."""
     params = parse_qs(query, keep_blank_values=True)
@@ -764,14 +777,19 @@ def paginate_dens(items: list[dict], query: str) -> dict:
     per_page = number("per_page", 20, 100)
     sort = params.get("sort", ["name"])[0]
     order = params.get("order", ["asc"])[0]
-    if sort not in ("name", "snapshots") or order not in ("asc", "desc"):
+    if sort not in ("name", "snapshots", "updated") or order not in ("asc", "desc"):
         raise HubError("invalid sort or order", 400)
     # Names are the deterministic tie breaker, even when the primary order is descending.
     items = sorted(items, key=lambda item: item["name"])
     if sort == "name":
         items.sort(key=lambda item: item["name"], reverse=order == "desc")
-    else:
+    elif sort == "snapshots":
         items.sort(key=lambda item: item["snapshots"], reverse=order == "desc")
+    else:
+        dated = [item for item in items if den_updated(item) is not None]
+        undated = [item for item in items if den_updated(item) is None]
+        dated.sort(key=den_updated, reverse=order == "desc")
+        items = dated + undated
     start = (page - 1) * per_page
     return {"dens": items[start:start + per_page], "page": page,
             "per_page": per_page, "total": len(items), "sort": sort, "order": order}
