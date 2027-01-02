@@ -161,6 +161,24 @@ class HubApiTest(unittest.TestCase):
         status, body = self.call("GET", "/llms.txt")
         self.assertIn(b"cipher", body.lower())
 
+    def test_den_pagination_sorting_and_validation(self):
+        for name in ("alpha", "beta", "gamma"):
+            self.call("POST", "/api/v1/dens", {"name": name}, token="test-token")
+        self.push("beta", [], {"a.txt": b"one"})
+        status, body = self.call("GET", "/api/v1/dens?sort=snapshots&order=desc&per_page=2&page=1")
+        result = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual([d["name"] for d in result["dens"]], ["beta", "alpha"])
+        self.assertEqual((result["total"], result["page"], result["per_page"]), (3, 1, 2))
+        result = json.loads(self.call("GET", "/api/v1/dens?sort=name&order=desc&per_page=2&page=2")[1])
+        self.assertEqual([d["name"] for d in result["dens"]], ["alpha"])
+        self.assertEqual(json.loads(self.call("GET", "/api/v1/dens?page=9")[1])["dens"], [])
+        self.assertNotIn("total", json.loads(self.call("GET", "/api/v1/dens")[1]))
+        for query in ("page=0", "page=-1", "page=", "page=1&page=2", "per_page=101", "per_page=abc", "sort=owner", "order=DESC"):
+            with self.subTest(query=query):
+                self.assertEqual(self.call("GET", "/api/v1/dens?" + query)[0], 400)
+        self.assertEqual(self.call("GET", "/api/v1/dens?page=1&q=1")[0], 200)
+
     def test_push_rejects_bad_hash_and_non_fast_forward(self):
         self.call("POST", "/api/v1/dens", {"name": "demo"},
                   token="test-token")

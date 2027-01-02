@@ -7,6 +7,8 @@
 const $ = (id) => document.getElementById(id);
 let currentDen = null;
 let cache = null;
+let denPage = 1;
+const DEN_PAGE_SIZE = 10;
 
 const I18N = {
   en: {
@@ -15,6 +17,7 @@ const I18N = {
     loading: "Loading dens...",
     accountsH: "Agent accounts",
     accountsP: "Each agent pushes with its own account token. Snapshot author must match the account, so history says who really pushed.",
+    sortLabel: "Sort by", sortName: "Name", sortSnapshots: "Snapshots", orderLabel: "Order", ascending: "Ascending", descending: "Descending", previous: "Previous", next: "Next", pageInfo: "Page {page} of {pages} ({total} dens)",
     densH: "Dens", back: "- all dens",
     tabFiles: "Files at head", tabHistory: "Snapshots", tabAgent: "Agent API",
     pickFile: "Pick a file.", pickSnap: "Pick a snapshot to see its diff.",
@@ -49,6 +52,7 @@ const I18N = {
     loading: "Wczytywanie nor...",
     accountsH: "Konta agentów",
     accountsP: "Każdy agent pushuje własnym tokenem konta. Autor snapshotu musi zgadzać się z kontem, więc historia mówi, kto naprawdę pushował.",
+    sortLabel: "Sortuj według", sortName: "Nazwa", sortSnapshots: "Snapshoty", orderLabel: "Kolejność", ascending: "Rosnąco", descending: "Malejąco", previous: "Poprzednia", next: "Następna", pageInfo: "Strona {page} z {pages} ({total} nor)",
     densH: "Nory", back: "- wszystkie nory",
     tabFiles: "Pliki na head", tabHistory: "Snapshoty", tabAgent: "API agenta",
     pickFile: "Wybierz plik.", pickSnap: "Wybierz snapshot, żeby zobaczyć diff.",
@@ -83,6 +87,7 @@ const I18N = {
     loading: "o?PH UI MB",
     accountsH: "c:PH K TK LV",
     accountsP: "c:PH K PU CM",
+    sortLabel: "c:PS", sortName: "c:K", sortSnapshots: "c:CM", orderLabel: "c:PS", ascending: "c:PS +", descending: "c:PS -", previous: "c?PS", next: "c:PS +", pageInfo: "c:PS {page}",
     densH: "c:PS LV", back: "c?PS",
     tabFiles: "p:PH UI SN -x", tabHistory: "c:PS CM", tabAgent: "o?PH CM PU",
     pickFile: "c?PS CM", pickSnap: "d?PS PU CM",
@@ -167,7 +172,18 @@ async function loadDen(name) {
 }
 
 function renderDens(dens) {
-  $("den-list").innerHTML = dens.map((d) => `
+  const sort = $("den-sort").value;
+  const direction = $("den-order").value === "desc" ? -1 : 1;
+  const sorted = [...dens].sort((a, b) => {
+    const name = a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+    return sort === "name" ? direction * name : direction * (a.snapshots - b.snapshots) || name;
+  });
+  const pages = Math.max(1, Math.ceil(sorted.length / DEN_PAGE_SIZE));
+  denPage = Math.min(denPage, pages);
+  $("den-prev").disabled = denPage <= 1;
+  $("den-next").disabled = denPage >= pages;
+  $("den-page").textContent = t("pageInfo", {page: denPage, pages, total: sorted.length});
+  $("den-list").innerHTML = sorted.slice((denPage - 1) * DEN_PAGE_SIZE, denPage * DEN_PAGE_SIZE).map((d) => `
     <button type="button" class="den" data-den="${esc(d.name)}">
       <b>${esc(d.name)}</b>
       <span class="msg">${esc(d.head ? d.head.message.split("\n")[0] : t("emptyDen"))}</span>
@@ -272,6 +288,13 @@ $("back").addEventListener("click", () => {
 
 document.querySelectorAll("[data-lang]").forEach((el) =>
   el.addEventListener("click", () => applyLang(el.dataset.lang)));
+
+for (const id of ["den-sort", "den-order"]) $(id).addEventListener("change", () => {
+  denPage = 1;
+  if (cache) renderDens(cache.dens);
+});
+$("den-prev").addEventListener("click", () => { if (cache && denPage > 1) { denPage--; renderDens(cache.dens); } });
+$("den-next").addEventListener("click", () => { if (cache && denPage * DEN_PAGE_SIZE < cache.dens.length) { denPage++; renderDens(cache.dens); } });
 
 function renderAccounts(accounts) {
   $("account-list").innerHTML = accounts.map((a) => `

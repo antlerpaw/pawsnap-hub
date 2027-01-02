@@ -119,6 +119,17 @@ token auth, per-agent accounts with author binding, static
 export shape, SZv3 corpus100 val/enc/dec roundtrip parity, and den
 freshness vs source HEAD (`freshness.py`, exit 1 when a den is stale).
 
+The dens list also accepts `page` (1–1000000), `per_page` (1–100),
+`sort` (`name` or `snapshots`), and `order` (`asc` or `desc`). Supplying
+any of these enables pagination, defaulting to page 1, 20 items, name and
+ascending order. The response adds `page`, `per_page`, `total`, `sort`, and
+`order`; a page beyond the end is empty. Equal snapshot counts are ordered
+by name ascending. Invalid or repeated parameters return HTTP 400. Without
+these parameters the original complete list remains available. The web UI
+sorts and paginates the list locally, including on static exports.
+
+Example: `GET /api/v1/dens?sort=snapshots&order=desc&page=1&per_page=10`.
+
 ## Honest limits
 
 - Format v1 stores executable bits and symlinks as plain file

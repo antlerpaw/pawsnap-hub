@@ -72,7 +72,22 @@
 
   <section id="dens" class="card">
     <h2 data-i18n="densH">Dens</h2>
+    <div class="den-controls">
+      <label><span data-i18n="sortLabel">Sort by</span> <select id="den-sort">
+        <option value="name" data-i18n="sortName">Name</option>
+        <option value="snapshots" data-i18n="sortSnapshots">Snapshots</option>
+      </select></label>
+      <label><span data-i18n="orderLabel">Order</span> <select id="den-order">
+        <option value="asc" data-i18n="ascending">Ascending</option>
+        <option value="desc" data-i18n="descending">Descending</option>
+      </select></label>
+    </div>
     <div id="den-list" class="den-grid"></div>
+    <div class="den-controls" aria-label="Pagination">
+      <button id="den-prev" type="button" data-i18n="previous">Previous</button>
+      <span id="den-page" role="status" aria-live="polite"></span>
+      <button id="den-next" type="button" data-i18n="next">Next</button>
+    </div>
   </section>
 
   <section id="den-view" class="card" hidden>

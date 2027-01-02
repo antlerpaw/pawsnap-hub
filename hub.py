@@ -746,6 +746,37 @@ def list_dens(dens_dir: Path) -> list[Den]:
             if p.is_dir() and (p / DEN / "den.json").exists()]
 
 
+def paginate_dens(items: list[dict], query: str) -> dict:
+    """Apply optional list parameters while keeping the legacy response intact."""
+    params = parse_qs(query, keep_blank_values=True)
+    keys = ("page", "per_page", "sort", "order")
+    if not any(key in params for key in keys):
+        return {"dens": items}
+    for key in keys:
+        if key in params and len(params[key]) != 1:
+            raise HubError(f"{key} must appear once", 400)
+    def number(key, default, maximum):
+        value = params.get(key, [str(default)])[0]
+        if not re.fullmatch(r"[0-9]{1,9}", value) or not 1 <= int(value) <= maximum:
+            raise HubError(f"invalid {key}", 400)
+        return int(value)
+    page = number("page", 1, 1_000_000)
+    per_page = number("per_page", 20, 100)
+    sort = params.get("sort", ["name"])[0]
+    order = params.get("order", ["asc"])[0]
+    if sort not in ("name", "snapshots") or order not in ("asc", "desc"):
+        raise HubError("invalid sort or order", 400)
+    # Names are the deterministic tie breaker, even when the primary order is descending.
+    items = sorted(items, key=lambda item: item["name"])
+    if sort == "name":
+        items.sort(key=lambda item: item["name"], reverse=order == "desc")
+    else:
+        items.sort(key=lambda item: item["snapshots"], reverse=order == "desc")
+    start = (page - 1) * per_page
+    return {"dens": items[start:start + per_page], "page": page,
+            "per_page": per_page, "total": len(items), "sort": sort, "order": order}
+
+
 def get_den(dens_dir: Path, name: str) -> Den:
     if not NAME_RE.match(name):
         raise HubError(f"bad den name: {name}", 400)
@@ -1136,8 +1167,8 @@ def make_handler(dens_dir: Path, token: str | None,
                     raise HubError("no valid Bearer token", 401)
                 return self.send_json({"account": account})
             if rest == ["dens"]:
-                return self.send_json(
-                    {"dens": [d.summary() for d in list_dens(dens_dir)]})
+                return self.send_json(paginate_dens(
+                    [d.summary() for d in list_dens(dens_dir)], urlparse(self.path).query))
             if len(rest) >= 2 and rest[0] == "dens":
                 den = get_den(dens_dir, rest[1])
                 tail = rest[2:]
